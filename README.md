@@ -14,6 +14,18 @@ Continue developing this project in the [Lovable editor](https://lovable.dev/pro
 - **Stay in sync**: every change made in Lovable is committed straight to this repository.
 - **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
 
+## Conexión con el sistema de ventas (Python)
+
+El formulario «Pedir una caja de cata» envía el pedido al sistema de la empresa (`servidor_web.py` del proyecto
+`quesos_altura`), que lo guarda en la misma base de datos del punto de venta; el personal lo confirma y se emite la
+boleta o factura, que el cliente descarga en **Mi cuenta** (portal `/portal/` del servidor). Si el servidor no
+responde, el formulario ofrece WhatsApp como antes.
+
+* Dirección del servidor: variable `VITE_QUESOS_API` al compilar (por defecto `http://127.0.0.1:8765`).
+* Para que funcione desde internet, el servidor debe estar publicado con una dirección https y esa dirección debe
+  figurar en `VITE_QUESOS_API` y en `config.WEB["origenes"]` del proyecto Python.
+* Ejercicio práctico: Quesos de Altura S.A.C. es un proyecto empresarial en fase de desarrollo.
+
 ## Development
 
 Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
