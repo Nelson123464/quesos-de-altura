@@ -1,0 +1,10 @@
+# Datos privados y archivos generados: no se suben
+data/
+reportes/
+comprobantes/
+logs/
+errores/
+procesados/
+entrada/
+__pycache__/
+*.pyc

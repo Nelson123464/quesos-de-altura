@@ -1,0 +1,179 @@
+# Sistema Integral de Ventas — Quesos de Altura S.A.C.
+
+**Informática Empresarial (ECO303) · Semana 15 · FIE – UNA Puno · Dr. Fortunato Escobar Mamani**
+
+Adaptación del caso guía *Altasita S.A.C.* (`PYTHON EMPRESA/`) a la empresa del proyecto (`PROYECTO DE IE/`):
+ERP/POS de escritorio con automatización de hojas de cálculo y conexión con archivos externos (Excel, CSV y DTA)
+para una quesería artesanal del altiplano. Los datos del negocio siguen el proyecto empresarial
+(*Quesos_de_Altura*, Tablas 1 a 11) y el modelo financiero.
+
+Quesos de Altura S.A.C. · RUC 20601847352 · Altiplano de Puno, a 3,800 m s. n. m.
+
+## El negocio en el sistema
+
+| Elemento | Cómo se modela (fuente) |
+|---|---|
+| Productos | Queso Paria (prensado, 4–8 meses), Paria Gourmet (blando, 1–2 meses) — **línea base**; Queso Azul de Altura (2–3 meses) — **línea azul** (Tablas 5 y 9) |
+| Presentaciones (SKU) | Cuña/porción al vacío de 250 g (Paria y Gourmet: S/ 16.88), cuñas de 150 g y 250 g del azul (S/ 12.75 y S/ 21.25) y pieza de 1 kg para mayorista, restaurantes y exportación — 7 SKU (Tabla 7) |
+| Precios por kg | Mayorista S/ 47.25 y S/ 65.00 · venta directa S/ 67.50 y S/ 85.00 (Tabla 6) |
+| Costos | Costo estándar S/ 30.875 y S/ 38.375 por kg; 12.5 L de leche por kg; ~6,750 L de suero al mes devueltos a ganaderos (hoja 6.Costos, 3.4.4) |
+| Insumos | Leche, cuajo y cultivos, sal, esporas de *P. roqueforti*, bolsas al vacío, etiquetas y gas (Tabla 8) |
+| Locales | `PUN` planta y tienda de planta (recibe insumos, produce, vende y despacha B2B) · `FER` ferias y degustaciones (fines de semana, Candelaria, Fiestas Patrias, Semana de Puno) |
+| Clientes | Segmentos de la Tabla 4: retail moderno premium, restaurantes de autor, tiendas de especialidad, mercados internacionales (lotes ≤ 30 kg) y consumidores finales |
+| Personal | Tabla 11: gerente-administrador, maestra quesera, responsable comercial y de exportación, operario de planta (caja), cajera de ferias, contabilidad externa |
+| Periodo simulado | 2 de enero – 28 de noviembre de 2026 (~S/ 36,400 y ~614 kg al mes frente al plan de S/ 35,000 y 600 kg) |
+
+## Cómo se usa
+
+Doble clic en **`INICIAR_PANEL.bat`** (carpeta `PYTHON APLICADO`) o:
+
+```bash
+pip install -r requirements.txt
+python database.py --reset              # crea data/quesos_altura.db (ene–nov 2026, semilla 2026)
+python -m unittest discover -s tests -v # 53 pruebas
+python main.py                          # abre el sistema (inicio de sesión por rol)
+python panel_control.py                 # panel técnico del gerente (base de datos, pruebas, lotes)
+```
+
+En Linux puede necesitar el paquete del sistema `python3-tk`.
+
+### Gestión del gerente (dentro del sistema)
+
+Al ingresar, el gerente llega a **Gestión del gerente**: avance del mes frente al plan (ventas, kg, margen, flujo neto,
+alertas, SUNAT) y todos sus procesos con un clic, sin comandos ni otros programas:
+
+| Grupo | Procesos |
+|---|---|
+| Abastecimiento y planta | Registrar compra de insumos (formulario), registrar producción, despachar a ferias, reponer alertas de stock (compra y produce lo sugerido) |
+| Ventas y caja | Punto de venta, caja y arqueo, buscar o anular venta (nota de crédito), reenviar comprobantes a SUNAT |
+| Control y reportes | Reportes de gestión (PDF/Excel), desempeño por cajero, bitácora de actividades, cierre mensual de caja (tabla + PDF + Excel), correo de envío, calidad de datos, reporte gerencial del mes, libro maestro y panel Stata |
+| Personal y clientes | Personal y códigos de acceso, clientes, inventario y kardex, dashboard |
+
+### Punto de venta: clientes con autocompletado
+
+* En **Buscar cliente** basta escribir 2 o más caracteres del DNI, RUC o nombre: aparecen los clientes guardados.
+* Al elegir uno se **preseleccionan** sus datos (documento, nombre, celular, ciudad, canal), el comprobante
+  (factura si tiene RUC) y el **precio mayorista** si su canal es mayorista. Muestra sus compras y la última.
+* **Repetir pedido** carga su último pedido en el carrito (con el stock del local), y todo sigue siendo editable.
+* Lo que se corrija (nombre, celular, ciudad, canal) se **guarda en la ficha** al cobrar; un cliente nuevo queda
+  registrado y la próxima vez ya aparece en las sugerencias. La ficha también se edita en el módulo **Clientes**.
+* Si la caja está cerrada, se abre desde el mismo punto de venta («Abrir caja ahora»).
+
+### Control: quién hizo qué, reportes y entrega de documentos
+
+* **Bitácora de actividades** (menú del gerente y administrador): cada inicio y cierre de sesión, intento fallido,
+  venta, anulación, apertura/egreso/cierre de caja, compra, producción, cambio de personal, reporte, envío por correo,
+  impresión y copia a USB queda a nombre de quien lo hizo, con fecha, local y origen (escritorio o portal web).
+  Los registros **no se pueden modificar ni borrar**. Se filtra por fechas, persona, módulo y texto, y se exporta.
+* **Cajero identificado en todas partes**: el POS muestra quién cobra y quién abrió la caja; Caja muestra al cajero
+  responsable; Comprobantes y «Buscar venta» tienen la columna *Cobró (cajero)* y el turno; el PDF del comprobante
+  indica Vendedor, Cajero y turno de caja. El cajero solo ve sus propios turnos, comprobantes y reportes.
+* **Al cerrar el turno** se genera el **reporte de cierre de caja** (PDF con firmas + Excel): ventas por medio de
+  pago, egresos, arqueo por denominación, diferencia con su justificación y todos los comprobantes del turno.
+  El historial de turnos permite reabrir el reporte de cualquier turno (doble clic).
+* **Reportes de gestión** (`reportes.py`, PDF vectorial con logo, encabezado, número de página y quién lo generó,
+  más Excel con filtros): cierre de turno, desempeño por cajero (ventas, ticket, anulaciones, descuentos,
+  faltantes y sobrantes), registro de ventas, cierre mensual, inventario valorizado y bitácora.
+* **Entregar documentos** (`envios.py`): cada reporte y cada comprobante tiene *Abrir, Imprimir, Enviar por correo
+  (con el PDF/Excel ADJUNTO), Copiar a USB* (detecta las memorias conectadas, copia a `USB\QuesosDeAltura\fecha\`
+  y verifica cada archivo) y *Abrir carpeta*. El comprobante ya **no es un archivo de texto**: es el PDF con logo.
+* **Correo de envío**: el gerente configura una sola vez la cuenta (Gestión → «Correo de envío»; en Gmail use una
+  *contraseña de aplicación*). La contraseña se guarda **cifrada** (DPAPI de Windows) en `data/correo.json`.
+  Sin cuenta configurada, el sistema abre un borrador con los adjuntos en Outlook/Correo, listo para «Enviar».
+
+## Página web, portal y pedidos en línea
+
+La página de la empresa (repositorio GitHub `Nelson123464/quesos-de-altura`, publicada con Lovable) se conecta con
+este sistema mediante **`servidor_web.py`** (solo biblioteca estándar de Python):
+
+```bash
+python servidor_web.py           # http://127.0.0.1:8765/portal/  (o doble clic en INICIAR_SERVIDOR_WEB.bat)
+python servidor_web.py --red     # también desde otros equipos de la misma red
+```
+
+| Pieza | Qué hace |
+|---|---|
+| Pedido desde la página | El formulario «Pedir una caja de cata» envía DNI/RUC, datos y quesos al servidor: queda como pedido **PENDIENTE** (`pedido_web`) y el cliente se registra o actualiza en la misma ficha del POS. Si el servidor no responde, ofrece WhatsApp. |
+| Portal `/portal/` («Mi cuenta») | **Clientes**: crean su cuenta con DNI/RUC, ven el catálogo con precio y disponibilidad reales, arman pedidos, siguen su estado, cancelan los pendientes y descargan su boleta/factura en PDF. **Personal**: entra con el **mismo usuario y clave/código** del sistema de escritorio; ve indicadores del mes, alertas de stock y confirma o rechaza pedidos (gerente, encargado y cajero; la cuenta de prueba solo mira). |
+| Módulo «Pedidos web» (escritorio) | Lista los pedidos, muestra el detalle y los confirma con un clic: se registra la venta en la planta (stock, kardex, caja, comprobante, comisión; precio mayorista si el cliente es mayorista) y se abre el panel del comprobante. También inicia el servidor y abre el portal. |
+| Comprobantes con logo | `comprobante_pdf.py`: boleta, factura y nota de crédito en A4 con el logo, recuadro de RUC y serie, importe en letras y código de verificación; al pie, la nota **«EJERCICIO PRÁCTICO … proyecto empresarial en fase de desarrollo … sin validez tributaria»**. Se ven en el panel del comprobante, se imprimen y se descargan desde el portal. |
+
+Seguridad básica: contraseñas con SHA-256 y sal, sesiones con token que vence a las 8 horas, máximo 5 intentos
+fallidos por IP cada 10 minutos, CORS solo para los sitios de `config.WEB["origenes"]` y escucha solo en 127.0.0.1
+salvo `--red`. **Importante:** la página publicada en Lovable es pública, pero el servidor corre en esta computadora:
+los pedidos llegan solo si el navegador que usa la página puede alcanzar el servidor (la misma computadora, la red con
+`--red`, o un servidor/túnel https publicado e indicado en `VITE_QUESOS_API` y en `config.WEB["origenes"]`).
+### Portal del personal: las mismas funciones que el panel
+
+Con usuario y clave/código del sistema, el personal tiene en el navegador: **Panel, Pedidos web, Ventas (con
+cajero y turno), Caja (turnos, arqueos y reporte de cada turno), Cajeros, Cierre mensual, Inventario, Bitácora,
+Personal (activar, desactivar y código nuevo) y Reportes**. Cada documento tiene **Ver PDF, Descargar PDF/Excel,
+Guardar en USB…** (Chrome y Edge dejan elegir la memoria USB como destino; en otros navegadores queda en Descargas)
+y **Enviar por correo** con el archivo adjunto. Los comprobantes de la tabla también se pueden ver, guardar o enviar.
+
+Alcance por cargo (lo aplica el servidor, no solo la pantalla): **cajero** = solo sus ventas y turnos;
+**encargado** = su local; **gerente, administrador y contador** = toda la empresa. La bitácora y el desempeño
+por cajero son de la gerencia. La cuenta de prueba consulta, pero no genera, descarga ni envía documentos.
+
+## Usuarios, jerarquía y accesos (manual)
+
+La pantalla de inicio no muestra claves ni códigos. Este manual solo publica la cuenta de prueba (solo lectura): la clave
+real del gerente es personal, no figura en el manual ni en la guía de laboratorio y se entrega en privado.
+
+| Usuario | Clave o código | Cargo | Qué puede hacer |
+|---|---|---|---|
+| gerente | clave personal del gerente (no se publica; se entrega en privado) | **Gerente-administrador (cuenta real)** | Todo: gestión, ventas, compras, producción, personal y códigos, reportes, automatización |
+| gerente | gerente123 | Gerente — **cuenta de prueba** | Solo consulta: no registra, no modifica, no genera reportes (conexión en solo lectura) |
+| encargado.planta | código de acceso | Maestra quesera (encargada de planta) | POS, caja, inventario y producción, clientes, comprobantes; autoriza descuentos > 30 % |
+| comercial | código de acceso | Responsable comercial y de exportación | Igual que el encargado; atiende los pedidos B2B |
+| cajero.planta | código de acceso | Operario de planta (caja de la tienda de planta) | POS, caja, clientes, comprobantes y sus comisiones |
+| cajero.ferias | código de acceso | Cajera de ferias y degustaciones | Lo mismo, en el local de ferias |
+| contador | código de acceso | Contabilidad externa | Dashboard, comprobantes, compras, reportes |
+
+**Jerarquía: Gerente › Encargado › Cajero.** Encargados, cajeros y demás personal ingresan con su usuario y un
+**código de acceso de 6 dígitos** que genera el sistema; el gerente los ve en **Personal y accesos**, donde crea
+personal nuevo, genera códigos nuevos (el anterior deja de servir) y activa o desactiva trabajadores. Cada pantalla
+muestra el nombre y el cargo de quien inició sesión.
+
+## Automatización Excel (núcleo de la Semana 15)
+
+```bash
+python excel_automation.py plantilla                                     # libro de plantillas con validación
+python excel_automation.py importar --archivo entrada/compras_diciembre.xlsx
+python excel_automation.py lote                                          # procesa todo lo que está en entrada/
+python excel_automation.py reporte --desde 2026-11-01 --hasta 2026-11-30 # reporte gerencial, tributario y de producción
+python excel_automation.py exportar-dta --desde 2026-01-01               # panel para Stata
+python excel_automation.py maestro                                       # libro maestro de la sesión
+python panel_control.py --todo                                           # todo lo anterior (pide la clave del gerente)
+```
+
+## Estructura
+
+| Archivo | Responsabilidad |
+|---|---|
+| `panel_control.py` | Panel técnico: base de datos, pruebas, lotes y archivos en una ventana (pide clave del gerente) |
+| `config.py` | Datos de la empresa, plan de negocio, precios por canal, costo por kg, receta de producción, roles |
+| `database.py` | 28 tablas (incluye `orden_produccion` y ficha comercial del cliente), triggers, transacciones, solo lectura |
+| `services.py` | Venta atómica, producción con consumo de leche, compras, transferencias, kardex, caja, SUNAT simulada, comisiones, autocompletado de clientes, reposición, cierre mensual y calidad de datos |
+| `excel_automation.py` | Plantillas, importación con rechazos e idempotencia, lote, reporte multi-hoja (+ hoja `Produccion`), DTA |
+| `analytics.py` | KPIs (con kg vendidos), series, rotación, ranking, RFM, producción mensual |
+| `semilla.py` | Datos de demostración reproducibles según el proyecto empresarial |
+| `ui/` | Interfaz por rol: gestión del gerente, POS con autocompletado, inventario y producción, clientes, personal |
+| `servidor_web.py` / `servicios_web.py` | API y portal web; cuentas de clientes, sesiones y pedidos web |
+| `comprobante_pdf.py` | Boletas y facturas con logo (PNG y PDF), vendedor, cajero y turno, y nota de ejercicio práctico |
+| `bitacora.py` | Bitácora de actividades por usuario (escritorio y web), inalterable |
+| `reportes.py` | Reportes de gestión en PDF (reportlab) y Excel: turno, cajeros, ventas, cierre, inventario, bitácora |
+| `envios.py` | Correo con adjuntos (SMTP, clave cifrada, borrador .eml de respaldo) y copia verificada a USB |
+| `web/portal/` | Portal de clientes y personal (HTML, CSS y JavaScript sin dependencias; `gestion.js` = funciones del panel) |
+| `tests/` | 53 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB y permisos del portal) |
+
+Carpetas de trabajo: `entrada/`, `procesados/`, `errores/` (rechazos con motivo), `reportes/`, `comprobantes/`, `logs/`.
+
+## Antes de usar con datos reales
+
+* La clave real del gerente **no está en el código**: el sistema la lee de la variable de entorno `QA_CLAVE_GERENTE` o
+  del archivo privado `data/clave_gerente.txt`. Si no existe ninguna al crear la base, genera una de 8 dígitos al azar y
+  la guarda en ese archivo. No reparta ese archivo ni la carpeta `data/`; genere códigos nuevos para el personal.
+* El paquete ZIP **no incluye `data/`**: al abrir el sistema por primera vez se crea la base de demostración y una
+  clave de gerente nueva (en `data/clave_gerente.txt`). La cuenta de correo (`data/correo.json`) tampoco se reparte.
+* El simulador SUNAT y el XML UBL **no tienen validez tributaria**: en producción se integra un PSE/OSE homologado.
