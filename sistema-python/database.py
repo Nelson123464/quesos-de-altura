@@ -274,10 +274,22 @@ CREATE TABLE IF NOT EXISTS nota_credito (
 );
 
 -- ===================== CAJA / TESORERÍA =====================
+CREATE TABLE IF NOT EXISTS caja (
+    id          INTEGER PRIMARY KEY,
+    id_tienda   INTEGER NOT NULL REFERENCES tienda(id),
+    nombre      TEXT NOT NULL,
+    activa      INTEGER NOT NULL DEFAULT 1 CHECK (activa IN (0, 1)),
+    UNIQUE (id_tienda, nombre)
+);
+
+-- id_usuario = cajero RESPONSABLE de la caja en ese turno; id_abierto_por / id_cerrado_por = quién lo hizo
 CREATE TABLE IF NOT EXISTS turno_caja (
     id                  INTEGER PRIMARY KEY,
     id_tienda           INTEGER NOT NULL REFERENCES tienda(id),
     id_usuario          INTEGER NOT NULL REFERENCES usuario(id),
+    id_caja             INTEGER REFERENCES caja(id),
+    id_abierto_por      INTEGER REFERENCES usuario(id),
+    id_cerrado_por      INTEGER REFERENCES usuario(id),
     fecha_apertura      TEXT NOT NULL,
     monto_apertura      REAL NOT NULL CHECK (monto_apertura >= 0),
     fecha_cierre        TEXT,
@@ -288,7 +300,6 @@ CREATE TABLE IF NOT EXISTS turno_caja (
     estado              TEXT NOT NULL DEFAULT 'ABIERTO' CHECK (estado IN ('ABIERTO','CERRADO'))
 );
 -- Una tienda solo puede tener un turno abierto a la vez
-CREATE UNIQUE INDEX IF NOT EXISTS ux_turno_abierto ON turno_caja(id_tienda) WHERE estado = 'ABIERTO';
 CREATE TABLE IF NOT EXISTS movimiento_caja (
     id          INTEGER PRIMARY KEY,
     id_turno    INTEGER NOT NULL REFERENCES turno_caja(id),
@@ -501,7 +512,7 @@ END;
 TABLAS = [
     "empresa", "tienda", "rol", "usuario", "empleado", "categoria", "producto", "variante",
     "stock", "movimiento_inv", "proveedor", "orden_compra", "oc_detalle", "orden_produccion", "cliente", "venta",
-    "venta_detalle", "pago", "serie_correlativo", "comprobante", "nota_credito", "turno_caja",
+    "venta_detalle", "pago", "serie_correlativo", "comprobante", "nota_credito", "caja", "turno_caja",
     "movimiento_caja", "arqueo_detalle", "regla_comision", "comision_calc", "lote_importacion",
     "log_auditoria", "bitacora", "cliente_web", "sesion_web", "pedido_web", "pedido_web_detalle",
 ]
@@ -581,6 +592,26 @@ def transaccion(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
 def crear_esquema(conn: sqlite3.Connection) -> None:
     """Crea todas las tablas, índices y triggers (idempotente)."""
     conn.executescript(ESQUEMA_SQL)
+    _migrar(conn)
+
+
+def _columnas(conn: sqlite3.Connection, tabla: str) -> set[str]:
+    return {f[1] for f in conn.execute(f"PRAGMA table_info({tabla})")}
+
+
+def _migrar(conn: sqlite3.Connection) -> None:
+    """Actualiza bases creadas con versiones anteriores (cajas por local y quién abrió/cerró/registró)."""
+    cols = _columnas(conn, "turno_caja")
+    for col in ("id_caja", "id_abierto_por", "id_cerrado_por"):
+        if col not in cols:
+            ref = "caja(id)" if col == "id_caja" else "usuario(id)"
+            conn.execute(f"ALTER TABLE turno_caja ADD COLUMN {col} INTEGER REFERENCES {ref}")
+    if "id_usuario" not in _columnas(conn, "movimiento_caja"):
+        conn.execute("ALTER TABLE movimiento_caja ADD COLUMN id_usuario INTEGER REFERENCES usuario(id)")
+    conn.execute("DROP INDEX IF EXISTS ux_turno_abierto")       # antes: una sola caja abierta por local
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_turno_caja_abierta ON turno_caja(id_caja) "
+                 "WHERE estado = 'ABIERTO'")                    # una caja no se abre dos veces
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_movcaja_turno ON movimiento_caja(id_turno, tipo)")
 
 
 def ahora() -> str:
@@ -669,6 +700,16 @@ def inicializar_maestros(conn: sqlite3.Connection) -> None:
                              (serie, id_tienda, tipo))
         for r in config.ROLES:
             conn.execute("INSERT OR IGNORE INTO rol (nombre) VALUES (?)", (r,))
+        for codigo, nombres in config.CAJAS.items():
+            t = conn.execute("SELECT id FROM tienda WHERE codigo = ?", (codigo,)).fetchone()
+            for nombre in nombres if t else []:
+                conn.execute("INSERT OR IGNORE INTO caja (id_tienda, nombre) VALUES (?, ?)", (t["id"], nombre))
+        # turnos anteriores a las cajas: quedan en la primera caja de su local y abiertos por su responsable
+        conn.execute("""UPDATE turno_caja SET id_caja = (SELECT MIN(c.id) FROM caja c WHERE c.id_tienda = turno_caja.id_tienda)
+                        WHERE id_caja IS NULL""")
+        conn.execute("UPDATE turno_caja SET id_abierto_por = id_usuario WHERE id_abierto_por IS NULL")
+        conn.execute("UPDATE turno_caja SET id_cerrado_por = id_usuario WHERE id_cerrado_por IS NULL "
+                     "AND estado = 'CERRADO'")
         if not conn.execute("SELECT 1 FROM regla_comision").fetchone():
             conn.execute("INSERT INTO regla_comision (nombre, porcentaje, bono_porcentaje, vigente_desde) "
                          "VALUES ('3% ventas netas + 1% bono por meta', ?, ?, '2025-01-01')",

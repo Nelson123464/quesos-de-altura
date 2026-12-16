@@ -63,6 +63,16 @@ EMPRESA = {
 # Nombre del gerente-administrador (cuenta real del gerente en los datos de demostración)
 GERENTE_NOMBRE = "Nelson Amell Yana Mamani"
 
+# Cajas (puntos de cobro) de cada local. Cada turno se abre en UNA caja y queda a nombre de un cajero responsable.
+CAJAS = {
+    "PUN": ["Caja 1 · Tienda de planta", "Caja 2 · Despacho y mayoristas"],
+    "FER": ["Caja 1 · Ferias y degustaciones", "Caja 2 · Salón de cata"],
+}
+# Quién puede abrir o cerrar una caja a nombre de OTRA persona (el cajero solo abre y cierra la suya)
+ROLES_SUPERVISAN_CAJA = ("GERENTE", "ADMINISTRADOR", "ENCARGADO")
+# Quién puede quedar como responsable de una caja
+ROLES_RESPONSABLE_CAJA = ("CAJERO", "ENCARGADO", "GERENTE", "ADMINISTRADOR", "VENDEDOR")
+
 TIENDAS = [
     # codigo, nombre, direccion, serie boleta, serie factura, serie NC boleta, serie NC factura
     # PUN es la planta: recibe la leche y los insumos, produce, vende en la tienda de planta y despacha

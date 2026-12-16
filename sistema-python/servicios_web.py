@@ -285,12 +285,14 @@ def atender_pedido_web(conn: sqlite3.Connection, id_pedido: int, id_usuario: int
         items.append({"id_variante": d["id_variante"], "cantidad": d["cantidad"], "precio_unit": d["precio_unit"],
                       "descuento": desc})
     total = round(sum(i["precio_unit"] * i["cantidad"] - i["descuento"] for i in items), 2)
-    if not sv.turno_abierto(conn, planta):
-        sv.abrir_turno(conn, planta, id_usuario, 0.0)
+    # Los pedidos web se cobran en la caja de quien confirma; si no tiene, en la caja abierta de la planta;
+    # si la planta no tiene ninguna, se le abre una a su nombre (fondo 0: los pagos web no son en efectivo).
+    turno = sv.turno_abierto(conn, planta, id_usuario=id_usuario) or sv.turno_abierto(conn, planta)
+    id_turno = turno["id"] if turno else sv.abrir_turno(conn, planta, id_usuario, 0.0, abierto_por=id_usuario)
     tipo = p["comprobante"] if not (p["comprobante"] == "FACTURA" and cliente["tipo_doc"] != "RUC") else "BOLETA"
     res = sv.registrar_venta(conn, id_tienda=planta, id_usuario=id_usuario, id_vendedor=id_empleado, items=items,
                              pagos={p["forma_pago"]: total}, tipo_comprobante=tipo, id_cliente=cliente["id"],
-                             autorizado_supervisor=True)
+                             autorizado_supervisor=True, id_turno=id_turno)
     with transaccion(conn):
         conn.execute("""UPDATE pedido_web SET estado = 'CONFIRMADO', id_venta = ?, id_usuario_atiende = ?,
                         fecha_atencion = ? WHERE id = ?""", (res["id_venta"], id_usuario, ahora(), id_pedido))

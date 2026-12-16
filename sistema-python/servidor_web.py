@@ -14,7 +14,9 @@ Qué ofrece (solo biblioteca estándar de Python: no hay que instalar nada):
         GET  /api/comprobantes/<id>.pdf   (el cliente solo los suyos; el personal todos)
         GET  /api/personal/resumen · /api/personal/pedidos?estado=PENDIENTE
         POST /api/personal/pedidos/<id>/confirmar · /api/personal/pedidos/<id>/rechazar
-        GET  /api/personal/opciones · ventas · caja/turnos · caja/turnos/<id> · cajeros · cierre · inventario
+        GET  /api/personal/opciones · ventas · caja/cajas · caja/movimientos · caja/turnos · caja/turnos/<id> · cajeros
+             · cierre · inventario
+        POST /api/personal/caja/abrir {id_caja, id_responsable, monto} · caja/turnos/<id>/egreso · caja/turnos/<id>/cerrar
              bitacora · personal (gerente) · correo
         GET  /api/personal/reportes/<tipo>.(pdf|xlsx)?desde=&hasta=&id_usuario=&id_tienda=&id_turno=&periodo=
         POST /api/personal/reportes/enviar  {tipo, formatos, params, para, mensaje}
@@ -358,8 +360,9 @@ class Manejador(BaseHTTPRequestHandler):
         def uno(k):
             v = (q.get(k) or [""])[0]
             return v.strip() if isinstance(v, str) else v
-        p = {k: uno(k) for k in ("desde", "hasta", "id_usuario", "id_tienda", "id_turno", "periodo", "modulo", "texto")}
-        for k in ("id_usuario", "id_tienda", "id_turno"):
+        p = {k: uno(k) for k in ("desde", "hasta", "id_usuario", "id_tienda", "id_turno", "id_caja", "periodo",
+                                 "modulo", "texto")}
+        for k in ("id_usuario", "id_tienda", "id_turno", "id_caja"):
             p[k] = int(p[k]) if p[k] and str(p[k]).isdigit() else None
         if s["rol"] in ("CAJERO", "VENDEDOR"):
             p["id_usuario"] = s["id_usuario"]
@@ -416,6 +419,9 @@ class Manejador(BaseHTTPRequestHandler):
             d = rp.detalle_turno(conn, int(m.group(1)))
             d["resumen"] = dict(d["resumen"])
             return d
+        r = self._api_cajas(conn, metodo, ruta, q, s)
+        if r is not None:
+            return r
         if metodo == "GET" and ruta == "/api/personal/cajeros":
             self._exigir(s, rp.ROLES_REPORTE["cajeros"])
             p = self._alcance(s, q)
@@ -500,6 +506,89 @@ class Manejador(BaseHTTPRequestHandler):
             return {"ok": True}
         return False
 
+    # ------------------------------------------------------------ cajas: abrir, egresos, cierre y movimientos
+    ROLES_OPERAN_CAJA = ("GERENTE", "ADMINISTRADOR", "ENCARGADO", "CAJERO")
+
+    def _local_caja(self, conn, s: dict, q: dict) -> int:
+        """Local cuyas cajas se ven: el propio (cajero, encargado) o el elegido (gerencia)."""
+        if s["rol"] in ("CAJERO", "VENDEDOR", "ENCARGADO") and s.get("id_tienda"):
+            return s["id_tienda"]
+        v = (q.get("id_tienda") or [""])[0]
+        if str(v).isdigit():
+            return int(v)
+        return s.get("id_tienda") or conn.execute("SELECT MIN(id) FROM tienda").fetchone()[0]
+
+    def _turno_operable(self, conn, s: dict, id_turno: int) -> sqlite3.Row:
+        if s["solo_lectura"]:
+            raise ErrorHTTP(403, db.MENSAJE_SOLO_LECTURA)
+        self._exigir(s, self.ROLES_OPERAN_CAJA, "operar la caja")
+        self._turno_visible(conn, s, id_turno)
+        t = conn.execute("SELECT * FROM turno_caja WHERE id = ?", (id_turno,)).fetchone()
+        if t["estado"] != "ABIERTO":
+            raise ErrorHTTP(422, "Esa caja ya está cerrada.")
+        if not sv.puede_operar_turno(conn, id_turno, s["id_usuario"]):
+            raise ErrorHTTP(403, "Solo el responsable de la caja o un supervisor pueden operarla.")
+        return t
+
+    def _api_cajas(self, conn, metodo: str, ruta: str, q: dict, s: dict):
+        import reportes as rp
+        if metodo == "GET" and ruta == "/api/personal/caja/cajas":
+            id_tienda = self._local_caja(conn, s, q)
+            propio = s["rol"] in ("CAJERO", "VENDEDOR")
+            cajas = sv.cajas(conn, id_tienda)
+            if propio:
+                cajas = [c for c in cajas if not c["abierta"] or c["id_responsable"] == s["id_usuario"]]
+            supervisa = s["rol"] in config.ROLES_SUPERVISAN_CAJA and not s["solo_lectura"]
+            resp = sv.responsables_posibles(conn, id_tienda)
+            if not supervisa:
+                resp = [r for r in resp if r["id"] == s["id_usuario"]]
+            return {"id_tienda": id_tienda, "cajas": cajas, "responsables": resp, "supervisa": supervisa,
+                    "puede_operar": s["rol"] in self.ROLES_OPERAN_CAJA and not s["solo_lectura"],
+                    "denominaciones": list(config.DENOMINACIONES)}
+        if metodo == "POST" and ruta == "/api/personal/caja/abrir":
+            if s["solo_lectura"]:
+                raise ErrorHTTP(403, db.MENSAJE_SOLO_LECTURA)
+            self._exigir(s, self.ROLES_OPERAN_CAJA, "abrir cajas")
+            b = self._cuerpo()
+            id_tienda = self._local_caja(conn, s, {"id_tienda": [str(b.get("id_tienda") or "")]})
+            try:
+                id_resp = int(b.get("id_responsable") or s["id_usuario"])
+                monto = float(b.get("monto", 0))
+                id_caja = int(b["id_caja"]) if b.get("id_caja") else None
+            except (TypeError, ValueError):
+                raise ErrorHTTP(422, "Datos de apertura inválidos.")
+            id_turno = sv.abrir_turno(conn, id_tienda, id_resp, monto, id_caja=id_caja, abierto_por=s["id_usuario"])
+            return {"ok": True, "id_turno": id_turno}
+        m = re.fullmatch(r"/api/personal/caja/turnos/(\d+)/(egreso|cerrar)", ruta)
+        if metodo == "POST" and m:
+            id_turno = int(m.group(1))
+            self._turno_operable(conn, s, id_turno)
+            b = self._cuerpo()
+            if m.group(2) == "egreso":
+                try:
+                    monto = float(b.get("monto", 0))
+                except (TypeError, ValueError):
+                    raise ErrorHTTP(422, "Monto inválido.")
+                sv.registrar_egreso(conn, id_turno, str(b.get("concepto", "")), monto, id_usuario=s["id_usuario"])
+                return {"ok": True}
+            try:
+                conteo = {float(k): int(v or 0) for k, v in (b.get("conteo") or {}).items()}
+            except (TypeError, ValueError):
+                raise ErrorHTTP(422, "Conteo de billetes y monedas inválido.")
+            if any(v < 0 for v in conteo.values()) or any(k not in config.DENOMINACIONES for k in conteo):
+                raise ErrorHTTP(422, "Conteo de billetes y monedas inválido.")
+            res = sv.cerrar_turno(conn, id_turno, conteo, str(b.get("justificacion", "")), id_usuario=s["id_usuario"])
+            return {"ok": True, "resultado": res}
+        if metodo == "GET" and ruta == "/api/personal/caja/movimientos":
+            p = self._alcance(s, q)
+            if s["rol"] in ("CAJERO", "VENDEDOR"):
+                p["id_tienda"] = None
+            filas = rp.movimientos(conn, p["desde"], p["hasta"], p["id_usuario"], p["id_tienda"], p["id_caja"], 2000)
+            for f in filas:
+                f["tipo_txt"] = rp.TIPO_MOV[f["tipo"]]
+            return {"movimientos": filas}
+        return None
+
     def _reporte(self, conn, s: dict, tipo: str, formato: str, p: dict) -> tuple[str, bytes]:
         import reportes as rp
         if tipo not in rp.REPORTES:
@@ -516,10 +605,19 @@ class Manejador(BaseHTTPRequestHandler):
         return rp.generar(conn, tipo, formato, p, f"{s['nombre']} ({s['usuario']}) · portal web")
 
 
+class ServidorExclusivo(ThreadingHTTPServer):
+    """Servidor que no comparte su puerto con otro proceso (si el puerto está ocupado, avisa)."""
+    allow_reuse_address = False
+
+
 def crear_servidor(puerto: int | None = None, red: bool = False) -> ThreadingHTTPServer:
     config.asegurar_carpetas()
     db.inicializar().close()            # crea las tablas nuevas si la base es anterior
-    servidor = ThreadingHTTPServer(("0.0.0.0" if red else "127.0.0.1", puerto or config.WEB["puerto"]), Manejador)
+    # puerto=0 → el sistema elige uno libre (pruebas). Sin reutilizar direcciones: en Windows eso permitiría que dos
+    # servidores compartan el mismo puerto y las peticiones lleguen al equivocado.
+    ServidorExclusivo.allow_reuse_address = False
+    servidor = ServidorExclusivo(("0.0.0.0" if red else "127.0.0.1",
+                                  config.WEB["puerto"] if puerto is None else puerto), Manejador)
     servidor.daemon_threads = True
     return servidor
 

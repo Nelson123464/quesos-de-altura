@@ -30,7 +30,7 @@ Doble clic en **`INICIAR_PANEL.bat`** (carpeta `PYTHON APLICADO`) o:
 ```bash
 pip install -r requirements.txt
 python database.py --reset              # crea data/quesos_altura.db (ene–nov 2026, semilla 2026)
-python -m unittest discover -s tests -v # 53 pruebas
+python -m unittest discover -s tests -v # 61 pruebas
 python main.py                          # abre el sistema (inicio de sesión por rol)
 python panel_control.py                 # panel técnico del gerente (base de datos, pruebas, lotes)
 ```
@@ -68,6 +68,14 @@ alertas, SUNAT) y todos sus procesos con un clic, sin comandos ni otros programa
 * **Cajero identificado en todas partes**: el POS muestra quién cobra y quién abrió la caja; Caja muestra al cajero
   responsable; Comprobantes y «Buscar venta» tienen la columna *Cobró (cajero)* y el turno; el PDF del comprobante
   indica Vendedor, Cajero y turno de caja. El cajero solo ve sus propios turnos, comprobantes y reportes.
+* **Varias cajas por local** (Planta: Caja 1 · Tienda de planta y Caja 2 · Despacho y mayoristas; Ferias: Caja 1 y
+  Caja 2 · Salón de cata; se cambian en `config.CAJAS`). En *Caja / Arqueo* las cajas aparecen como **botones**: se
+  elige una y se abre **a nombre de un cajero responsable**. El gerente o el encargado pueden abrírsela a otra persona;
+  el cajero solo se abre la suya. Queda registrado **quién la abrió, quién registró cada egreso y quién la cerró**.
+  Cada venta entra a la caja de quien cobra: un cajero sin caja a su nombre no puede cobrar. Pestañas: caja
+  seleccionada, arqueo y cierre, historial de turnos y **movimientos de caja**.
+* **Reporte de movimientos de caja** (PDF y Excel): aperturas (a nombre de quién y quién la abrió), egresos,
+  devoluciones y cierres con su resultado (cuadra, faltante o sobrante), cada uno con la persona que lo registró.
 * **Al cerrar el turno** se genera el **reporte de cierre de caja** (PDF con firmas + Excel): ventas por medio de
   pago, egresos, arqueo por denominación, diferencia con su justificación y todos los comprobantes del turno.
   El historial de turnos permite reabrir el reporte de cualquier turno (doble clic).
@@ -106,7 +114,7 @@ los pedidos llegan solo si el navegador que usa la página puede alcanzar el ser
 ### Portal del personal: las mismas funciones que el panel
 
 Con usuario y clave/código del sistema, el personal tiene en el navegador: **Panel, Pedidos web, Ventas (con
-cajero y turno), Caja (turnos, arqueos y reporte de cada turno), Cajeros, Cierre mensual, Inventario, Bitácora,
+cajero y turno), Caja (cajas del local como botones: abrir a nombre de un cajero, egresos, arqueo y cierre; historial; movimientos de caja con su reporte), Cajeros, Cierre mensual, Inventario, Bitácora,
 Personal (activar, desactivar y código nuevo) y Reportes**. Cada documento tiene **Ver PDF, Descargar PDF/Excel,
 Guardar en USB…** (Chrome y Edge dejan elegir la memoria USB como destino; en otros navegadores queda en Descargas)
 y **Enviar por correo** con el archivo adjunto. Los comprobantes de la tabla también se pueden ver, guardar o enviar.
@@ -165,7 +173,7 @@ python panel_control.py --todo                                           # todo 
 | `reportes.py` | Reportes de gestión en PDF (reportlab) y Excel: turno, cajeros, ventas, cierre, inventario, bitácora |
 | `envios.py` | Correo con adjuntos (SMTP, clave cifrada, borrador .eml de respaldo) y copia verificada a USB |
 | `web/portal/` | Portal de clientes y personal (HTML, CSS y JavaScript sin dependencias; `gestion.js` = funciones del panel) |
-| `tests/` | 53 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB y permisos del portal) |
+| `tests/` | 61 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB y permisos del portal) |
 
 Carpetas de trabajo: `entrada/`, `procesados/`, `errores/` (rechazos con motivo), `reportes/`, `comprobantes/`, `logs/`.
 

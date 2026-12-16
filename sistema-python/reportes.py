@@ -2,6 +2,8 @@
 reportes.py — Reportes de gestión en PDF (con logo) y Excel, iguales en el escritorio y en el portal web.
 
 Reportes disponibles (REPORTES):
+    movimientos Movimientos de caja: aperturas (qué caja, a nombre de quién y quién la abrió), egresos,
+                devoluciones y cierres con su resultado, cada uno con la persona que lo registró.
     turno       Reporte de cierre de caja de un turno: cajero, apertura, ventas por medio de pago, egresos,
                 arqueo por denominación, diferencia y comprobantes emitidos (con firmas).
     cajeros     Desempeño por cajero en un periodo: turnos, ventas, ticket promedio, anulaciones, descuentos y
@@ -41,6 +43,7 @@ NOTA_PRACTICA = ("Ejercicio práctico: Quesos de Altura S.A.C. es un proyecto em
 
 REPORTES = {
     "turno": "Reporte de cierre de caja (turno)",
+    "movimientos": "Movimientos de caja (aperturas, egresos y cierres)",
     "cajeros": "Desempeño por cajero",
     "ventas": "Registro de ventas y comprobantes",
     "cierre": "Cierre mensual de caja",
@@ -50,6 +53,7 @@ REPORTES = {
 # Quién puede generar cada reporte (el cajero solo ve lo suyo: el filtro lo aplica quien llama)
 ROLES_REPORTE = {
     "turno": ("GERENTE", "ADMINISTRADOR", "ENCARGADO", "CAJERO", "CONTADOR"),
+    "movimientos": ("GERENTE", "ADMINISTRADOR", "ENCARGADO", "CAJERO", "CONTADOR"),
     "cajeros": ("GERENTE", "ADMINISTRADOR", "ENCARGADO", "CONTADOR"),
     "ventas": ("GERENTE", "ADMINISTRADOR", "ENCARGADO", "CAJERO", "CONTADOR"),
     "cierre": ("GERENTE", "ADMINISTRADOR", "CONTADOR"),
@@ -123,11 +127,14 @@ def turnos(conn: sqlite3.Connection, desde: str | None = None, hasta: str | None
     filas = conn.execute(f"""
         SELECT t.id, t.estado, t.fecha_apertura, t.fecha_cierre, t.monto_apertura, t.efectivo_teorico,
                t.efectivo_contado, t.diferencia, t.justificacion, u.nombre AS cajero, u.username AS usuario,
-               ti.nombre AS local,
+               ti.nombre AS local, COALESCE(c.nombre, 'Caja') AS caja, ua.nombre AS abierto_por,
+               uz.nombre AS cerrado_por,
                (SELECT COUNT(*) FROM venta v WHERE v.id_turno = t.id AND v.estado = 'EMITIDA') AS n_ventas,
                (SELECT COALESCE(SUM(v.total), 0) FROM venta v WHERE v.id_turno = t.id AND v.estado = 'EMITIDA')
                    AS total_ventas
         FROM turno_caja t JOIN usuario u ON u.id = t.id_usuario JOIN tienda ti ON ti.id = t.id_tienda
+        LEFT JOIN caja c ON c.id = t.id_caja LEFT JOIN usuario ua ON ua.id = t.id_abierto_por
+        LEFT JOIN usuario uz ON uz.id = t.id_cerrado_por
         WHERE {' AND '.join(cond)} ORDER BY t.fecha_apertura DESC, t.id DESC LIMIT ?""", (*par, limite)).fetchall()
     return [dict(f) for f in filas]
 
@@ -135,9 +142,12 @@ def turnos(conn: sqlite3.Connection, desde: str | None = None, hasta: str | None
 def detalle_turno(conn: sqlite3.Connection, id_turno: int) -> dict:
     """Todo lo de un turno para su reporte de cierre."""
     t = conn.execute("""SELECT t.*, u.nombre AS cajero, u.username AS usuario, ti.nombre AS local,
-                        COALESCE(e.cargo, r.nombre) AS cargo
+                        COALESCE(e.cargo, r.nombre) AS cargo, COALESCE(c.nombre, 'Caja') AS caja,
+                        ua.nombre AS abierto_por, uz.nombre AS cerrado_por
                         FROM turno_caja t JOIN usuario u ON u.id = t.id_usuario JOIN rol r ON r.id = u.id_rol
                         LEFT JOIN empleado e ON e.id_usuario = u.id JOIN tienda ti ON ti.id = t.id_tienda
+                        LEFT JOIN caja c ON c.id = t.id_caja LEFT JOIN usuario ua ON ua.id = t.id_abierto_por
+                        LEFT JOIN usuario uz ON uz.id = t.id_cerrado_por
                         WHERE t.id = ?""", (id_turno,)).fetchone()
     if not t:
         raise sv.ErrorNegocio("El turno no existe.")
@@ -150,8 +160,9 @@ def detalle_turno(conn: sqlite3.Connection, id_turno: int) -> dict:
         FROM venta v JOIN comprobante c ON c.id_venta = v.id AND c.tipo <> 'NOTA_CREDITO'
         JOIN cliente cl ON cl.id = v.id_cliente JOIN usuario u ON u.id = v.id_usuario
         WHERE v.id_turno = ? ORDER BY v.fecha, v.id""", (id_turno,)).fetchall()
-    egresos = conn.execute("SELECT fecha, concepto, forma_pago, monto FROM movimiento_caja WHERE id_turno = ? "
-                           "AND tipo = 'EGRESO' ORDER BY fecha", (id_turno,)).fetchall()
+    egresos = conn.execute("""SELECT m.fecha, m.concepto, m.forma_pago, m.monto, COALESCE(u.nombre, '—') AS registro
+                              FROM movimiento_caja m LEFT JOIN usuario u ON u.id = m.id_usuario
+                              WHERE m.id_turno = ? AND m.tipo = 'EGRESO' ORDER BY m.fecha""", (id_turno,)).fetchall()
     arqueo = conn.execute("SELECT denominacion, cantidad, subtotal FROM arqueo_detalle WHERE id_turno = ? "
                           "ORDER BY denominacion DESC", (id_turno,)).fetchall()
     emitidas = [v for v in vts if v["estado"] == "EMITIDA"]
@@ -162,6 +173,60 @@ def detalle_turno(conn: sqlite3.Connection, id_turno: int) -> dict:
             "descuentos": round(sum(v["descuento"] for v in emitidas), 2),
             "ticket_promedio": round(sum(v["total"] for v in emitidas) / len(emitidas), 2) if emitidas else 0.0,
             "cobraron": cajeros}
+
+
+def movimientos(conn: sqlite3.Connection, desde: str | None = None, hasta: str | None = None,
+                id_usuario: int | None = None, id_tienda: int | None = None, id_caja: int | None = None,
+                limite: int = 5000) -> list[dict]:
+    """
+    Movimientos de caja con responsable y autor: APERTURA (a nombre de quién, quién la abrió y con cuánto),
+    EGRESO, DEVOLUCION y CIERRE (resultado del arqueo). Las ventas se resumen por turno en el cierre.
+    id_usuario filtra los turnos de los que esa persona es responsable O los movimientos que registró.
+    """
+    desde, hasta = _rango(desde, hasta)
+    cond, par = ["m.fecha >= ?", "m.fecha < date(?, '+1 day')", "m.tipo <> 'INGRESO'"], [desde, hasta]
+    if id_usuario:
+        cond.append("(t.id_usuario = ? OR m.id_usuario = ? OR t.id_abierto_por = ?)")
+        par += [id_usuario] * 3
+    if id_tienda:
+        cond.append("t.id_tienda = ?")
+        par.append(id_tienda)
+    if id_caja:
+        cond.append("t.id_caja = ?")
+        par.append(id_caja)
+    filas = conn.execute(f"""
+        SELECT m.fecha, m.tipo, m.concepto, m.forma_pago, m.monto, m.id_venta, t.id AS turno, ti.nombre AS local,
+               COALESCE(c.nombre, 'Caja') AS caja, ur.nombre AS responsable,
+               COALESCE(um.nombre, CASE m.tipo WHEN 'APERTURA' THEN ua.nombre WHEN 'CIERRE' THEN uz.nombre END,
+                        ur.nombre) AS registro,
+               t.efectivo_teorico, t.efectivo_contado, t.diferencia, t.justificacion, t.estado
+        FROM movimiento_caja m JOIN turno_caja t ON t.id = m.id_turno JOIN tienda ti ON ti.id = t.id_tienda
+        LEFT JOIN caja c ON c.id = t.id_caja JOIN usuario ur ON ur.id = t.id_usuario
+        LEFT JOIN usuario um ON um.id = m.id_usuario LEFT JOIN usuario ua ON ua.id = t.id_abierto_por
+        LEFT JOIN usuario uz ON uz.id = t.id_cerrado_por
+        WHERE {' AND '.join(cond)} ORDER BY m.fecha, m.id LIMIT ?""", (*par, limite)).fetchall()
+    res = []
+    for f in filas:
+        d = dict(f)
+        if d["tipo"] == "EGRESO" and d["id_venta"]:
+            d["tipo"] = "DEVOLUCION"
+        if d["tipo"] == "APERTURA":
+            d["detalle"] = f"Fondo inicial · a nombre de {d['responsable']}"
+        elif d["tipo"] == "CIERRE":
+            dif = d["diferencia"] or 0
+            res_txt = "cuadra" if abs(dif) < 0.01 else ("SOBRANTE" if dif > 0 else "FALTANTE")
+            ventas = conn.execute("SELECT COUNT(*), COALESCE(SUM(total), 0) FROM venta WHERE id_turno = ? "
+                                  "AND estado = 'EMITIDA'", (d["turno"],)).fetchone()
+            d["detalle"] = (f"{ventas[0]} venta(s) por {soles(ventas[1])} · teórico {soles(d['efectivo_teorico'])}"
+                            f" · contado {soles(d['efectivo_contado'])} · {res_txt} {soles(dif)}"
+                            + (f" · {d['justificacion']}" if d["justificacion"] else ""))
+        else:
+            d["detalle"] = f"{d['concepto']} ({ETIQUETA_PAGO.get(d['forma_pago'], d['forma_pago'])})"
+        res.append(d)
+    return res
+
+
+TIPO_MOV = {"APERTURA": "Apertura", "EGRESO": "Egreso", "DEVOLUCION": "Devolución", "CIERRE": "Cierre y arqueo"}
 
 
 def resumen_cajeros(conn: sqlite3.Connection, desde: str | None = None, hasta: str | None = None,
@@ -477,8 +542,9 @@ def pdf_turno(conn: sqlite3.Connection, id_turno: int, generado_por: str = "") -
     doc = Documento(f"CIERRE DE CAJA — TURNO N.° {id_turno}",
                     f"{t['local']} · {'Turno abierto (parcial)' if estado == 'ABIERTO' else 'Turno cerrado'}",
                     generado_por)
-    doc.pares([("Cajero(a)", f"{t['cajero']} ({t['usuario']})"), ("Cargo", t["cargo"]),
-               ("Local", t["local"]), ("Estado", estado),
+    doc.pares([("Caja", t["caja"]), ("Estado", estado),
+               ("Responsable", f"{t['cajero']} ({t['usuario']})"), ("Cargo", t["cargo"]),
+               ("Abrió la caja", t["abierto_por"] or t["cajero"]), ("Cerró la caja", t["cerrado_por"] or "—"),
                ("Apertura", _fecha(t["fecha_apertura"])), ("Cierre", _fecha(t["fecha_cierre"])),
                ("Fondo inicial", soles(t["monto_apertura"])),
                ("Cobró en el turno", ", ".join(d["cobraron"]) or "—")])
@@ -508,10 +574,10 @@ def pdf_turno(conn: sqlite3.Connection, id_turno: int, generado_por: str = "") -
         doc.texto("El turno sigue abierto: el arqueo se registra al cerrar la caja.", "nota")
     if d["egresos"]:
         doc.seccion("3. Egresos y devoluciones")
-        doc.tabla(["Hora", "Concepto", "Medio", "Monto"],
+        doc.tabla(["Hora", "Concepto", "Medio", "Registró", "Monto"],
                   [[e["fecha"][11:16], e["concepto"], ETIQUETA_PAGO.get(e["forma_pago"], e["forma_pago"]),
-                    soles(e["monto"])] for e in d["egresos"]], [1, 4, 1.5, 1.4], {3},
-                  total=["", "Total", "", soles(sum(e["monto"] for e in d["egresos"]))])
+                    e["registro"], soles(e["monto"])] for e in d["egresos"]], [1, 3.6, 1.4, 2, 1.3], {4},
+                  total=["", "Total", "", "", soles(sum(e["monto"] for e in d["egresos"]))])
     doc.seccion(f"{4 if d['egresos'] else 3}. Comprobantes emitidos en el turno")
     doc.tabla(["Hora", "Comprobante", "Cliente", "Cobró", "Medio de pago", "Total", "Estado"],
               [[v["fecha"][11:16], v["comprobante"], v["cliente"][:34], v["cajero"].split()[0],
@@ -523,6 +589,48 @@ def pdf_turno(conn: sqlite3.Connection, id_turno: int, generado_por: str = "") -
               resaltar=lambda f: "#FDEBEE" if f[6] == "ANULADA" else None, chica=True)
     doc.firmas([(t["cajero"], "Cajero(a) responsable del turno"), ("", "Encargado(a) / Gerencia — revisión")])
     return doc.bytes()
+
+
+# ---------------------------------------------------------------------------
+# 2.1b Movimientos de caja
+# ---------------------------------------------------------------------------
+def pdf_movimientos(conn, desde=None, hasta=None, id_usuario=None, id_tienda=None, id_caja=None,
+                    generado_por="") -> bytes:
+    desde, hasta = _rango(desde, hasta)
+    filas = movimientos(conn, desde, hasta, id_usuario, id_tienda, id_caja)
+    filtro = ""
+    if id_usuario:
+        filtro += " · " + (conn.execute("SELECT nombre FROM usuario WHERE id = ?", (id_usuario,)).fetchone() or ["—"])[0]
+    if id_caja:
+        filtro += " · " + sv.nombre_caja(conn, id_caja)
+    doc = Documento("MOVIMIENTOS DE CAJA", _periodo_txt(desde, hasta) + filtro, generado_por, horizontal=True)
+    cierres = [f for f in filas if f["tipo"] == "CIERRE"]
+    doc.kpis([("Aperturas", str(sum(1 for f in filas if f["tipo"] == "APERTURA"))),
+              ("Egresos", soles(sum(f["monto"] for f in filas if f["tipo"] == "EGRESO"))),
+              ("Devoluciones", soles(sum(f["monto"] for f in filas if f["tipo"] == "DEVOLUCION"))),
+              ("Cierres", str(len(cierres))),
+              ("Faltantes", soles(sum(f["diferencia"] for f in cierres if (f["diferencia"] or 0) < -0.005))),
+              ("Sobrantes", soles(sum(f["diferencia"] for f in cierres if (f["diferencia"] or 0) > 0.005)))],
+             {4: ROJO})
+    doc.tabla(["Fecha y hora", "Caja", "Turno", "Movimiento", "Detalle", "Responsable", "Registró", "Monto"],
+              [[_fecha(f["fecha"]), f["caja"], f["turno"], TIPO_MOV[f["tipo"]], f["detalle"],
+                f["responsable"], f["registro"], soles(f["monto"])] for f in filas],
+              [1.5, 2.6, 0.7, 1.3, 4.6, 1.8, 1.8, 1.1], {2, 7},
+              resaltar=lambda f: ("#FDEBEE" if "FALTANTE" in f[4] else "#FFF4E5" if f[3] in ("Egreso", "Devolución")
+                                  else "#E8F5E9" if f[3] == "Apertura" else None), chica=True)
+    doc.texto("Responsable = persona a cuyo nombre está la caja en ese turno. Registró = quien hizo el movimiento "
+              "(por ejemplo, el encargado que abrió la caja para un cajero). Las ventas se resumen en el cierre.", "nota")
+    return doc.bytes()
+
+
+def excel_movimientos(conn, desde=None, hasta=None, id_usuario=None, id_tienda=None, id_caja=None) -> bytes:
+    desde, hasta = _rango(desde, hasta)
+    df = pd.DataFrame([{"Fecha": f["fecha"], "Local": f["local"], "Caja": f["caja"], "Turno": f["turno"],
+                        "Movimiento": TIPO_MOV[f["tipo"]], "Detalle": f["detalle"], "Responsable": f["responsable"],
+                        "Registró": f["registro"], "Monto": f["monto"], "Diferencia": f["diferencia"]
+                        if f["tipo"] == "CIERRE" else None}
+                       for f in movimientos(conn, desde, hasta, id_usuario, id_tienda, id_caja, 50000)])
+    return _excel({"Movimientos de caja": df}, _periodo_txt(desde, hasta))
 
 
 # ---------------------------------------------------------------------------
@@ -704,7 +812,9 @@ def _excel(hojas: dict[str, pd.DataFrame], titulo: str) -> bytes:
 def excel_turno(conn, id_turno: int) -> bytes:
     d = detalle_turno(conn, id_turno)
     t, r = d["turno"], d["resumen"]
-    cab = pd.DataFrame([("Turno", id_turno), ("Cajero(a)", f"{t['cajero']} ({t['usuario']})"), ("Local", t["local"]),
+    cab = pd.DataFrame([("Turno", id_turno), ("Caja", t["caja"]), ("Responsable", f"{t['cajero']} ({t['usuario']})"),
+                        ("Abrió la caja", t["abierto_por"] or t["cajero"]), ("Cerró la caja", t["cerrado_por"] or ""),
+                        ("Local", t["local"]),
                         ("Apertura", t["fecha_apertura"]), ("Cierre", t["fecha_cierre"] or "abierto"),
                         ("Fondo inicial", t["monto_apertura"]), ("Efectivo teórico", r["efectivo_teorico"]),
                         ("Efectivo contado", t["efectivo_contado"]), ("Diferencia", t["diferencia"]),
@@ -715,7 +825,8 @@ def excel_turno(conn, id_turno: int) -> bytes:
                          "Estado": v["estado"]} for v in d["ventas"]])
     arq = pd.DataFrame([{"Denominación": a["denominacion"], "Cantidad": a["cantidad"], "Subtotal": a["subtotal"]}
                         for a in d["arqueo"]])
-    eg = pd.DataFrame([{"Fecha": e["fecha"], "Concepto": e["concepto"], "Medio": e["forma_pago"], "Monto": e["monto"]}
+    eg = pd.DataFrame([{"Fecha": e["fecha"], "Concepto": e["concepto"], "Medio": e["forma_pago"],
+                        "Registró": e["registro"], "Monto": e["monto"]}
                        for e in d["egresos"]])
     return _excel({"Turno": cab, "Comprobantes": vts, "Arqueo": arq, "Egresos": eg}, f"Turno {id_turno}")
 
@@ -729,7 +840,8 @@ def excel_cajeros(conn, desde=None, hasta=None, id_tienda=None, id_usuario=None)
                          "Turnos con descuadre": f["descuadres"],
                          **{ETIQUETA_PAGO[fp]: f[f"pago_{fp}"] for fp in config.MEDIOS_PAGO}}
                         for f in resumen_cajeros(conn, desde, hasta, id_tienda, id_usuario)])
-    tur = pd.DataFrame([{"Turno": t["id"], "Cajero(a)": t["cajero"], "Local": t["local"], "Apertura": t["fecha_apertura"],
+    tur = pd.DataFrame([{"Turno": t["id"], "Caja": t["caja"], "Cajero(a)": t["cajero"], "Abrió": t["abierto_por"],
+                         "Cerró": t["cerrado_por"], "Local": t["local"], "Apertura": t["fecha_apertura"],
                          "Cierre": t["fecha_cierre"], "Estado": t["estado"], "Ventas": t["n_ventas"],
                          "Total": round(t["total_ventas"], 2), "Teórico": t["efectivo_teorico"],
                          "Contado": t["efectivo_contado"], "Diferencia": t["diferencia"],
@@ -808,6 +920,11 @@ def generar(conn: sqlite3.Connection, tipo: str, formato: str = "pdf", p: dict |
             raise sv.ErrorNegocio("Indique el turno.")
         datos = pdf_turno(conn, id_turno, generado_por) if formato == "pdf" else excel_turno(conn, id_turno)
         base = f"Cierre_caja_turno_{id_turno}"
+    elif tipo == "movimientos":
+        caja = _int(p.get("id_caja"))
+        datos = (pdf_movimientos(conn, desde, hasta, u, t, caja, generado_por) if formato == "pdf"
+                 else excel_movimientos(conn, desde, hasta, u, t, caja))
+        base = f"Movimientos_caja_{desde}_a_{hasta}"
     elif tipo == "cajeros":
         datos = (pdf_cajeros(conn, desde, hasta, t, u, generado_por) if formato == "pdf"
                  else excel_cajeros(conn, desde, hasta, t, u))

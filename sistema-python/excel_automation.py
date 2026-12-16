@@ -600,10 +600,11 @@ def importar_ventas_externas(conn: sqlite3.Connection, ruta: Path | str, hoja: s
             tipo = "FACTURA" if db.validar_ruc(doc) else "BOLETA"
             total = round(sum(i["cantidad"] * i["precio_unit"] for i in items), 2)
             if cod not in turnos:
-                turnos[cod] = sv.abrir_turno(conn, tiendas[cod], id_usuario, 0.0, fecha)
+                turnos[cod] = sv.abrir_turno(conn, tiendas[cod], id_usuario, 0.0, fecha, abierto_por=id_usuario,
+                                             tecnico=True)
             sv.registrar_venta(conn, id_tienda=tiendas[cod], id_usuario=id_usuario, id_vendedor=vendedores[vend],
                                items=items, pagos={forma: total}, tipo_comprobante=tipo, id_cliente=id_cliente,
-                               fecha=fecha, origen="IMPORTACION")
+                               fecha=fecha, origen="IMPORTACION", id_turno=turnos[cod])
             ok += 1
         except (sv.ErrorNegocio, sqlite3.Error, KeyError) as exc:
             for _, f in g.iterrows():

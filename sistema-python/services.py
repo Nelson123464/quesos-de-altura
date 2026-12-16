@@ -486,25 +486,148 @@ def historial_cliente(conn: sqlite3.Connection, id_cliente: int) -> dict:
 # ===========================================================================
 # 4. CAJA Y TURNOS
 # ===========================================================================
-def turno_abierto(conn: sqlite3.Connection, id_tienda: int) -> sqlite3.Row | None:
-    """Devuelve el turno de caja abierto de la tienda o None si la caja está cerrada."""
-    return conn.execute("SELECT * FROM turno_caja WHERE id_tienda = ? AND estado = 'ABIERTO'", (id_tienda,)).fetchone()
+def turno_abierto(conn: sqlite3.Connection, id_tienda: int, id_usuario: int | None = None,
+                  id_caja: int | None = None) -> sqlite3.Row | None:
+    """
+    Turno abierto del local. Con id_caja: el de esa caja. Con id_usuario: el que tiene a esa persona como
+    responsable. Sin filtros: el primero abierto del local (para avisos generales: «caja abierta / cerrada»).
+    """
+    if id_caja:
+        return conn.execute("SELECT * FROM turno_caja WHERE id_caja = ? AND estado = 'ABIERTO'", (id_caja,)).fetchone()
+    if id_usuario:
+        return conn.execute("SELECT * FROM turno_caja WHERE id_tienda = ? AND id_usuario = ? AND estado = 'ABIERTO'",
+                            (id_tienda, id_usuario)).fetchone()
+    return conn.execute("SELECT * FROM turno_caja WHERE id_tienda = ? AND estado = 'ABIERTO' ORDER BY id",
+                        (id_tienda,)).fetchone()
+
+
+def _rol(conn: sqlite3.Connection, id_usuario: int | None) -> str:
+    f = conn.execute("SELECT r.nombre FROM usuario u JOIN rol r ON r.id = u.id_rol WHERE u.id = ?",
+                     (id_usuario,)).fetchone() if id_usuario else None
+    return f[0] if f else ""
+
+
+def turno_para_cobrar(conn: sqlite3.Connection, id_tienda: int, id_usuario: int) -> sqlite3.Row | None:
+    """
+    Caja en la que cobra esta persona: la que tiene a su nombre. Un supervisor (gerente, administrador o
+    encargado) sin caja propia puede cobrar en la del local solo si hay UNA abierta (no hay duda de cuál es).
+    Un cajero sin caja propia no cobra: así cada venta queda en la caja de quien la cobró.
+    """
+    propio = turno_abierto(conn, id_tienda, id_usuario=id_usuario)
+    if propio:
+        return propio
+    if _rol(conn, id_usuario) in config.ROLES_SUPERVISAN_CAJA:
+        abiertos = conn.execute("SELECT * FROM turno_caja WHERE id_tienda = ? AND estado = 'ABIERTO'",
+                                (id_tienda,)).fetchall()
+        if len(abiertos) == 1:
+            return abiertos[0]
+    return None
+
+
+def nombre_caja(conn: sqlite3.Connection, id_caja: int | None) -> str:
+    f = conn.execute("SELECT nombre FROM caja WHERE id = ?", (id_caja,)).fetchone() if id_caja else None
+    return f[0] if f else "Caja"
+
+
+def cajas(conn: sqlite3.Connection, id_tienda: int | None = None) -> list[dict]:
+    """Cajas de un local (o de todos) con su estado: abierta/cerrada, responsable, quién la abrió y saldo."""
+    filas = conn.execute(f"""
+        SELECT c.id, c.nombre, c.id_tienda, ti.nombre AS local, t.id AS id_turno, t.fecha_apertura,
+               t.monto_apertura, t.id_usuario AS id_responsable, ur.nombre AS responsable, ur.username AS usuario,
+               ua.nombre AS abierto_por
+        FROM caja c JOIN tienda ti ON ti.id = c.id_tienda
+        LEFT JOIN turno_caja t ON t.id_caja = c.id AND t.estado = 'ABIERTO'
+        LEFT JOIN usuario ur ON ur.id = t.id_usuario LEFT JOIN usuario ua ON ua.id = t.id_abierto_por
+        WHERE c.activa = 1 {'AND c.id_tienda = ?' if id_tienda else ''} ORDER BY c.id_tienda, c.id""",
+        (id_tienda,) if id_tienda else ()).fetchall()
+    res = []
+    for f in filas:
+        d = dict(f)
+        d["abierta"] = d["id_turno"] is not None
+        if d["abierta"]:
+            r = resumen_turno(conn, d["id_turno"])
+            d["efectivo_teorico"], d["total_ventas"] = r["efectivo_teorico"], r["total_ventas"]
+            d["n_ventas"] = conn.execute("SELECT COUNT(*) FROM venta WHERE id_turno = ? AND estado = 'EMITIDA'",
+                                         (d["id_turno"],)).fetchone()[0]
+        res.append(d)
+    return res
+
+
+def responsables_posibles(conn: sqlite3.Connection, id_tienda: int) -> list[dict]:
+    """Personas activas a las que se les puede abrir una caja en el local (y si ya tienen una abierta)."""
+    marcas = ",".join("?" * len(config.ROLES_RESPONSABLE_CAJA))
+    filas = conn.execute(f"""
+        SELECT u.id, u.nombre, u.username, r.nombre AS rol,
+               (SELECT c.nombre FROM turno_caja t JOIN caja c ON c.id = t.id_caja
+                 WHERE t.id_usuario = u.id AND t.estado = 'ABIERTO') AS caja_abierta
+        FROM usuario u JOIN rol r ON r.id = u.id_rol
+        WHERE u.activo = 1 AND u.solo_lectura = 0 AND r.nombre IN ({marcas})
+          AND (u.id_tienda = ? OR r.nombre IN ('GERENTE','ADMINISTRADOR'))
+        ORDER BY CASE r.nombre WHEN 'CAJERO' THEN 0 WHEN 'VENDEDOR' THEN 1 WHEN 'ENCARGADO' THEN 2 ELSE 3 END, u.nombre""",
+        (*config.ROLES_RESPONSABLE_CAJA, id_tienda)).fetchall()
+    return [dict(f) for f in filas]
 
 
 def abrir_turno(conn: sqlite3.Connection, id_tienda: int, id_usuario: int, monto_apertura: float,
-                fecha: str | None = None) -> int:
-    """Abre un turno de caja. Sin turno abierto, el POS está bloqueado."""
-    if turno_abierto(conn, id_tienda):
-        raise ErrorNegocio("Ya existe un turno abierto en esta tienda.")
+                fecha: str | None = None, id_caja: int | None = None, abierto_por: int | None = None,
+                tecnico: bool = False) -> int:
+    """
+    Abre una caja del local a nombre de un cajero RESPONSABLE (id_usuario). id_caja: qué caja (por defecto la
+    primera libre). abierto_por: quién la abre (por defecto la persona en sesión). Solo un supervisor puede
+    abrir una caja a nombre de otra persona. Sin caja abierta, el POS está bloqueado.
+    """
+    if monto_apertura is None or monto_apertura < 0:
+        raise ErrorNegocio("El fondo de apertura no puede ser negativo.")
+    s = bitacora.sesion(conn)
+    abierto_por = abierto_por or (s["id_usuario"] if s else None) or id_usuario
+    if abierto_por != id_usuario and _rol(conn, abierto_por) not in config.ROLES_SUPERVISAN_CAJA:
+        raise ErrorNegocio("Solo el gerente o el encargado pueden abrir una caja a nombre de otra persona.")
+    resp = conn.execute("""SELECT u.nombre, u.activo, u.solo_lectura, r.nombre AS rol FROM usuario u
+                           JOIN rol r ON r.id = u.id_rol WHERE u.id = ?""", (id_usuario,)).fetchone()
+    if not resp or not resp["activo"] or resp["solo_lectura"] or resp["rol"] not in config.ROLES_RESPONSABLE_CAJA:
+        raise ErrorNegocio("La persona elegida no puede ser responsable de una caja.")
+    ya = conn.execute("""SELECT c.nombre FROM turno_caja t JOIN caja c ON c.id = t.id_caja
+                         WHERE t.id_usuario = ? AND t.estado = 'ABIERTO'""", (id_usuario,)).fetchone()
+    if ya and not tecnico:      # tecnico: turno de importación que se cierra en el mismo proceso
+        raise ErrorNegocio(f"{resp['nombre']} ya es responsable de «{ya[0]}»: ciérrela antes de abrirle otra.")
+    if id_caja:
+        c = conn.execute("SELECT id_tienda, nombre, activa FROM caja WHERE id = ?", (id_caja,)).fetchone()
+        if not c or c["id_tienda"] != id_tienda or not c["activa"]:
+            raise ErrorNegocio("La caja no pertenece a este local.")
+        if turno_abierto(conn, id_tienda, id_caja=id_caja):
+            raise ErrorNegocio(f"«{c['nombre']}» ya está abierta.")
+    else:
+        libre = conn.execute("""SELECT id FROM caja c WHERE c.id_tienda = ? AND c.activa = 1 AND NOT EXISTS
+                                (SELECT 1 FROM turno_caja t WHERE t.id_caja = c.id AND t.estado = 'ABIERTO')
+                                ORDER BY id""", (id_tienda,)).fetchone()
+        if not libre:
+            raise ErrorNegocio("Todas las cajas de este local están abiertas.")
+        id_caja = libre[0]
     fecha = fecha or ahora()
+    caja_txt = nombre_caja(conn, id_caja)
     with transaccion(conn):
-        cur = conn.execute("INSERT INTO turno_caja (id_tienda, id_usuario, fecha_apertura, monto_apertura) "
-                           "VALUES (?, ?, ?, ?)", (id_tienda, id_usuario, fecha, monto_apertura))
-        conn.execute("INSERT INTO movimiento_caja (id_turno, fecha, tipo, concepto, monto) "
-                     "VALUES (?, ?, 'APERTURA', 'Fondo de caja', ?)", (cur.lastrowid, fecha, monto_apertura))
-        _evento(conn, "Caja", "APERTURA_CAJA", f"Turno {cur.lastrowid} · fondo {config.soles(monto_apertura)}",
-                id_usuario, fecha, id_tienda)
+        cur = conn.execute("""INSERT INTO turno_caja (id_tienda, id_usuario, id_caja, id_abierto_por, fecha_apertura,
+                              monto_apertura) VALUES (?, ?, ?, ?, ?, ?)""",
+                           (id_tienda, id_usuario, id_caja, abierto_por, fecha, monto_apertura))
+        conn.execute("INSERT INTO movimiento_caja (id_turno, fecha, tipo, concepto, monto, id_usuario) "
+                     "VALUES (?, ?, 'APERTURA', 'Fondo de caja', ?, ?)", (cur.lastrowid, fecha, monto_apertura,
+                                                                           abierto_por))
+        quien = "" if abierto_por == id_usuario else f" · abierta por {_nombre_usuario(conn, abierto_por)}"
+        _evento(conn, "Caja", "APERTURA_CAJA", f"{caja_txt} · turno {cur.lastrowid} · responsable "
+                f"{resp['nombre']}{quien} · fondo {config.soles(monto_apertura)}", abierto_por, fecha, id_tienda)
         return cur.lastrowid
+
+
+def _nombre_usuario(conn: sqlite3.Connection, id_usuario: int | None) -> str:
+    f = conn.execute("SELECT nombre FROM usuario WHERE id = ?", (id_usuario,)).fetchone() if id_usuario else None
+    return f[0] if f else "—"
+
+
+def puede_operar_turno(conn: sqlite3.Connection, id_turno: int, id_usuario: int | None) -> bool:
+    """El responsable opera su caja; un supervisor puede operar cualquiera del local."""
+    t = conn.execute("SELECT id_usuario FROM turno_caja WHERE id = ?", (id_turno,)).fetchone()
+    return bool(t) and (id_usuario is None or t["id_usuario"] == id_usuario
+                        or _rol(conn, id_usuario) in config.ROLES_SUPERVISAN_CAJA)
 
 
 def registrar_egreso(conn: sqlite3.Connection, id_turno: int, concepto: str, monto: float,
@@ -517,11 +640,22 @@ def registrar_egreso(conn: sqlite3.Connection, id_turno: int, concepto: str, mon
     t = conn.execute("SELECT estado, id_tienda, id_usuario FROM turno_caja WHERE id = ?", (id_turno,)).fetchone()
     if not t or t["estado"] != "ABIERTO":
         raise ErrorNegocio("El turno no está abierto.")
+    quien = _quien(conn, id_usuario, t["id_usuario"])
+    if not puede_operar_turno(conn, id_turno, quien):
+        raise ErrorNegocio("Solo el responsable de la caja o un supervisor pueden registrar egresos en ella.")
+    efectivo = resumen_turno(conn, id_turno)["efectivo_teorico"]
+    if monto > efectivo + 0.001:
+        raise ErrorNegocio(f"No hay suficiente efectivo en la caja ({config.soles(efectivo)}).")
     with transaccion(conn):
-        conn.execute("INSERT INTO movimiento_caja (id_turno, fecha, tipo, concepto, monto) VALUES (?, ?, 'EGRESO', ?, ?)",
-                     (id_turno, fecha or ahora(), concepto.strip(), monto))
-        _evento(conn, "Caja", "EGRESO_CAJA", f"Turno {id_turno} · {concepto.strip()} · {config.soles(monto)}",
-                _quien(conn, id_usuario, t["id_usuario"]), fecha, t["id_tienda"])
+        conn.execute("INSERT INTO movimiento_caja (id_turno, fecha, tipo, concepto, monto, id_usuario) "
+                     "VALUES (?, ?, 'EGRESO', ?, ?, ?)", (id_turno, fecha or ahora(), concepto.strip(), monto, quien))
+        _evento(conn, "Caja", "EGRESO_CAJA", f"{nombre_caja(conn, _caja_de(conn, id_turno))} · turno {id_turno} · "
+                f"{concepto.strip()} · {config.soles(monto)}", quien, fecha, t["id_tienda"])
+
+
+def _caja_de(conn: sqlite3.Connection, id_turno: int) -> int | None:
+    f = conn.execute("SELECT id_caja FROM turno_caja WHERE id = ?", (id_turno,)).fetchone()
+    return f[0] if f else None
 
 
 def resumen_turno(conn: sqlite3.Connection, id_turno: int) -> dict:
@@ -563,21 +697,25 @@ def cerrar_turno(conn: sqlite3.Connection, id_turno: int, conteo: dict[float, in
     if abs(diferencia) >= 0.01 and not justificacion.strip():
         raise ErrorNegocio(f"Diferencia de {config.soles(diferencia)}: ingrese una justificación.")
     fecha = fecha or ahora()
+    quien = _quien(conn, id_usuario, turno["id_usuario"])
+    if not puede_operar_turno(conn, id_turno, quien):
+        raise ErrorNegocio("Solo el responsable de la caja o un supervisor pueden cerrarla.")
     with transaccion(conn):
         for d, q in conteo.items():
             if int(q) > 0:
                 conn.execute("INSERT INTO arqueo_detalle (id_turno, denominacion, cantidad, subtotal) VALUES (?, ?, ?, ?)",
                              (id_turno, float(d), int(q), round(float(d) * int(q), 2)))
-        conn.execute("INSERT INTO movimiento_caja (id_turno, fecha, tipo, concepto, monto) "
-                     "VALUES (?, ?, 'CIERRE', 'Efectivo contado al cierre', ?)", (id_turno, fecha, contado))
+        conn.execute("INSERT INTO movimiento_caja (id_turno, fecha, tipo, concepto, monto, id_usuario) "
+                     "VALUES (?, ?, 'CIERRE', 'Efectivo contado al cierre', ?, ?)", (id_turno, fecha, contado, quien))
         conn.execute("""UPDATE turno_caja SET fecha_cierre = ?, efectivo_teorico = ?, efectivo_contado = ?,
-                        diferencia = ?, justificacion = ?, estado = 'CERRADO' WHERE id = ?""",
-                     (fecha, res["efectivo_teorico"], contado, diferencia, justificacion.strip(), id_turno))
+                        diferencia = ?, justificacion = ?, estado = 'CERRADO', id_cerrado_por = ? WHERE id = ?""",
+                     (fecha, res["efectivo_teorico"], contado, diferencia, justificacion.strip(), quien, id_turno))
         estado = "cuadra" if abs(diferencia) < 0.01 else ("sobrante" if diferencia > 0 else "faltante")
-        _evento(conn, "Caja", "CIERRE_CAJA", f"Turno {id_turno} · teórico {config.soles(res['efectivo_teorico'])} · "
+        resp = "" if quien == turno["id_usuario"] else f" · responsable {_nombre_usuario(conn, turno['id_usuario'])}"
+        _evento(conn, "Caja", "CIERRE_CAJA", f"{nombre_caja(conn, turno['id_caja'])} · turno {id_turno}{resp} · teórico {config.soles(res['efectivo_teorico'])} · "
                 f"contado {config.soles(contado)} · {estado} {config.soles(diferencia)}"
                 + (f" · {justificacion.strip()}" if justificacion.strip() else ""),
-                _quien(conn, id_usuario, turno["id_usuario"]), fecha, turno["id_tienda"])
+                quien, fecha, turno["id_tienda"])
     res.update(efectivo_contado=contado, diferencia=diferencia)
     return res
 
@@ -687,7 +825,7 @@ def recalcular_comision(conn: sqlite3.Connection, id_empleado: int, periodo: str
 def registrar_venta(conn: sqlite3.Connection, *, id_tienda: int, id_usuario: int, id_vendedor: int,
                     items: list[dict], pagos: dict[str, float], tipo_comprobante: str = "BOLETA",
                     id_cliente: int | None = None, fecha: str | None = None, origen: str = "POS",
-                    autorizado_supervisor: bool = False) -> dict:
+                    autorizado_supervisor: bool = False, id_turno: int | None = None) -> dict:
     """
     Registra una venta completa en UNA transacción atómica.
 
@@ -714,9 +852,14 @@ def registrar_venta(conn: sqlite3.Connection, *, id_tienda: int, id_usuario: int
 
     with transaccion(conn):
         # ---- 1. Turno de caja ------------------------------------------------
-        turno = turno_abierto(conn, id_tienda)
+        if id_turno:
+            turno = conn.execute("SELECT * FROM turno_caja WHERE id = ? AND estado = 'ABIERTO' AND id_tienda = ?",
+                                 (id_turno, id_tienda)).fetchone()
+        else:
+            turno = turno_para_cobrar(conn, id_tienda, id_usuario)
         if not turno:
-            raise ErrorNegocio("Caja cerrada: abra un turno antes de vender.")
+            raise ErrorNegocio("Caja cerrada: no tiene una caja abierta a su nombre. Abra una caja (o pida al "
+                               "encargado que se la abra) antes de cobrar.")
 
         # ---- 2. Validaciones ---------------------------------------------------
         cliente = conn.execute("SELECT * FROM cliente WHERE id = ?",
@@ -804,9 +947,9 @@ def registrar_venta(conn: sqlite3.Connection, *, id_tienda: int, id_usuario: int
         # ---- 5. Pagos y caja -----------------------------------------------------
         for forma, monto in pagos.items():
             conn.execute("INSERT INTO pago (id_venta, forma_pago, monto) VALUES (?, ?, ?)", (id_venta, forma, monto))
-            conn.execute("""INSERT INTO movimiento_caja (id_turno, fecha, tipo, forma_pago, concepto, monto, id_venta)
-                            VALUES (?, ?, 'INGRESO', ?, ?, ?, ?)""",
-                         (turno["id"], fecha, forma, f"Venta {doc}", monto, id_venta))
+            conn.execute("""INSERT INTO movimiento_caja (id_turno, fecha, tipo, forma_pago, concepto, monto, id_venta,
+                            id_usuario) VALUES (?, ?, 'INGRESO', ?, ?, ?, ?, ?)""",
+                         (turno["id"], fecha, forma, f"Venta {doc}", monto, id_venta, id_usuario))
 
         # ---- 6b. Comprobante + simulador SUNAT ----------------------------------
         comp = {"tipo": tipo_comprobante, "serie": serie, "numero": numero, "total": total,
@@ -870,12 +1013,16 @@ def anular_venta(conn: sqlite3.Connection, id_venta: int, motivo: str, id_usuari
         conn.execute("INSERT INTO nota_credito (id_comprobante_origen, id_comprobante_nc, motivo, monto, fecha) "
                      "VALUES (?, ?, ?, ?, ?)", (origen["id"], cur.lastrowid, motivo, v["total"], fecha))
         conn.execute("UPDATE venta SET estado = 'ANULADA' WHERE id = ?", (id_venta,))
-        turno = turno_abierto(conn, v["id_tienda"])
+        # la devolución sale de la misma caja si sigue abierta; si no, de la caja de quien anula o de la del local
+        turno = (conn.execute("SELECT * FROM turno_caja WHERE id = ? AND estado = 'ABIERTO'", (v["id_turno"],)).fetchone()
+                 or (turno_abierto(conn, v["id_tienda"], id_usuario=id_usuario) if id_usuario else None)
+                 or turno_abierto(conn, v["id_tienda"]))
         if turno:   # la devolución sale por el mismo medio con que se cobró
             for p in conn.execute("SELECT forma_pago, monto FROM pago WHERE id_venta = ?", (id_venta,)).fetchall():
-                conn.execute("INSERT INTO movimiento_caja (id_turno, fecha, tipo, forma_pago, concepto, monto, id_venta) "
-                             "VALUES (?, ?, 'EGRESO', ?, ?, ?, ?)",
-                             (turno["id"], fecha, p["forma_pago"], f"Devolución {doc}", p["monto"], id_venta))
+                conn.execute("INSERT INTO movimiento_caja (id_turno, fecha, tipo, forma_pago, concepto, monto, id_venta, "
+                             "id_usuario) VALUES (?, ?, 'EGRESO', ?, ?, ?, ?, ?)",
+                             (turno["id"], fecha, p["forma_pago"], f"Devolución {doc}", p["monto"], id_venta,
+                              _quien(conn, id_usuario, turno["id_usuario"])))
         recalcular_comision(conn, v["id_vendedor"], v["fecha"][:7])
         _evento(conn, "Ventas", "ANULACION", f"{origen['serie']}-{origen['numero']:08d} anulada con {doc} · "
                 f"{config.soles(v['total'])} · motivo: {motivo.strip()}", id_usuario, fecha, v["id_tienda"])
