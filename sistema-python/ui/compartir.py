@@ -40,7 +40,7 @@ class PanelEntrega(ttk.Frame):
         self.app, self.conn = app, app.conn
         self.archivos, self.asunto, self.cuerpo, self.png = archivos, asunto, cuerpo, imprimir_png
         nombres = ", ".join(a.name for a in archivos)
-        ttk.Label(self, text="Archivos", font=("Helvetica", 9, "bold"), foreground="#5B6475").pack(anchor="w")
+        ttk.Label(self, text="Archivos", font=("Helvetica", 9, "bold"), foreground="#7A6F62").pack(anchor="w")
         ttk.Label(self, text=nombres, wraplength=260, font=("Helvetica", 9)).pack(anchor="w", pady=(0, 6))
         f = ttk.Frame(self)
         f.pack(fill="x")
@@ -57,7 +57,7 @@ class PanelEntrega(ttk.Frame):
         cfg = envios.leer_config()
         ttk.Label(self, text=(f"Se envía desde {cfg['remitente']}" if cfg else
                               "Sin cuenta de envío: se abrirá un borrador con los adjuntos en su programa de correo."),
-                  wraplength=260, font=("Helvetica", 8), foreground="#5B6475").pack(anchor="w")
+                  wraplength=260, font=("Helvetica", 8), foreground="#7A6F62").pack(anchor="w")
         boton(self, "Enviar con adjuntos", self.enviar, "info").pack(fill="x", pady=(4, 0), ipady=2)
 
         # ---- USB
@@ -189,7 +189,7 @@ class VentanaDocumento(Dialogo):
             lienzo.configure(scrollregion=(0, 0, img.width, img.height))
             lienzo.bind("<MouseWheel>", lambda e: lienzo.yview_scroll(int(-e.delta / 120), "units"))
             ttk.Label(self.cuerpo, text=f"Vista previa: página 1 de {paginas}. Use «Abrir» para ver el documento "
-                                        "completo.", font=("Helvetica", 8), foreground="#5B6475").pack(anchor="w")
+                                        "completo.", font=("Helvetica", 8), foreground="#7A6F62").pack(anchor="w")
         else:
             ttk.Label(marco, text="\n".join(f"📄 {a.name}" for a in archivos), padding=20,
                       font=("Helvetica", 11)).pack(anchor="nw")
@@ -236,7 +236,7 @@ class VentanaCorreo(Dialogo):
         ttk.Label(self.cuerpo, text="Gmail: active la verificación en 2 pasos y cree una «contraseña de aplicación» "
                                     "(Cuenta de Google → Seguridad). Escriba esa clave de 16 letras, no su contraseña "
                                     "normal. La clave se guarda cifrada solo en esta computadora.",
-                  wraplength=480, foreground="#5B6475", font=("Helvetica", 9)).pack(anchor="w", pady=(2, 8))
+                  wraplength=480, foreground="#7A6F62", font=("Helvetica", 9)).pack(anchor="w", pady=(2, 8))
         self.v = {k: tk.StringVar(value=str(cfg.get(k, ""))) for k in ("usuario", "servidor", "puerto", "nombre")}
         self.v["seguridad"] = tk.StringVar(value=cfg.get("seguridad", "SSL"))
         self.v["clave"] = tk.StringVar()
@@ -258,7 +258,7 @@ class VentanaCorreo(Dialogo):
                      width=12).grid(row=len(filas), column=1, sticky="w")
         if cfg:
             ttk.Label(self.cuerpo, text="Deje la contraseña en blanco para conservar la guardada.",
-                      font=("Helvetica", 8), foreground="#5B6475").pack(anchor="w", pady=(4, 0))
+                      font=("Helvetica", 8), foreground="#7A6F62").pack(anchor="w", pady=(4, 0))
         f = ttk.Frame(self.cuerpo)
         f.pack(fill="x", pady=10)
         boton(f, "Guardar", self.guardar, "success").pack(side="left", expand=True, fill="x", padx=(0, 3))
@@ -319,7 +319,7 @@ class VentanaReportes(Dialogo):
         ttk.Label(self.cuerpo, text="Reportes de gestión", font=("Helvetica", 14, "bold"), foreground=AZUL).pack(anchor="w")
         if self.propio:
             ttk.Label(self.cuerpo, text="Como cajero(a), los reportes muestran solo sus ventas y turnos.",
-                      foreground="#5B6475").pack(anchor="w")
+                      foreground="#7A6F62").pack(anchor="w")
         g = ttk.Frame(self.cuerpo)
         g.pack(fill="x", pady=8)
         g.columnconfigure(1, weight=1)
@@ -367,7 +367,7 @@ class VentanaReportes(Dialogo):
             self.cb_caj.config(state="disabled")
         f = ttk.Frame(self.cuerpo)
         f.pack(fill="x", pady=8)
-        boton(f, "Generar PDF y Excel", self.generar, "danger").pack(side="left", expand=True, fill="x", ipady=4)
+        boton(f, "Generar PDF y Excel", self.generar, "primary").pack(side="left", expand=True, fill="x", ipady=4)
         self.cb_tipo.set(self.tipos.get(tipo or "", next(iter(self.tipos.values()))))
         self.ajustar()
 

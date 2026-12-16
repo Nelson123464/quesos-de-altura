@@ -83,7 +83,7 @@ class VistaPOS(ttk.Frame):
         ttk.Checkbutton(sel, text="Mayorista",
                         variable=self.mayorista).grid(row=2, column=4, columnspan=2, sticky="w", padx=6)
         self.mayorista.trace_add("write", lambda *_: self.recalcular_carrito())
-        self.lbl_var = ttk.Label(sel, text="", foreground="#5B6475", wraplength=420)
+        self.lbl_var = ttk.Label(sel, text="", foreground="#7A6F62", wraplength=420)
         self.lbl_var.grid(row=3, column=0, columnspan=4, sticky="w")
         boton(sel, "Agregar al carrito", self.agregar, "success").grid(row=4, column=0, columnspan=4, sticky="we", pady=(6, 0))
 
@@ -104,7 +104,7 @@ class VistaPOS(ttk.Frame):
         self.lbl_igv.pack(anchor="w")
         self.lbl_total = ttk.Label(tot, text="TOTAL S/ 0.00", font=("Helvetica", 18, "bold"), foreground=AZUL)
         self.lbl_total.pack(side="right")
-        boton(pie, "COBRAR  (F9)", self.cobrar, "danger").pack(fill="x", ipady=6)
+        boton(pie, "COBRAR  (F9)", self.cobrar, "primary").pack(fill="x", ipady=6)
         self.tabla_car = Tabla(der, [("SKU", 145, "w"), ("Descripción", 175, "w"), ("Cant.", 42, "center"),
                                      ("P. unit.", 72, "e"), ("Desc.", 62, "e"), ("Importe", 80, "e")], alto=4)
         self.tabla_car.pack(fill="both", expand=True)
@@ -166,7 +166,7 @@ class VistaPOS(ttk.Frame):
         fh = ttk.Frame(datos)
         fh.grid(row=6, column=0, columnspan=3, sticky="we", pady=(2, 0))
         self.lbl_cli = ttk.Label(fh, text="Escriba DNI, RUC o nombre: el sistema sugiere clientes guardados.", wraplength=330,
-                                 foreground="#5B6475", font=("Helvetica", 8))
+                                 foreground="#7A6F62", font=("Helvetica", 8))
         self.lbl_cli.pack(side="left")
         boton(fh, "Limpiar", self.limpiar_cliente, "secondary-outline").pack(side="right")
         self.btn_repetir = boton(fh, "Repetir pedido", self.repetir_pedido, "info-outline")
@@ -269,7 +269,7 @@ class VistaPOS(ttk.Frame):
                                 foreground=VERDE)
             self.btn_repetir.configure(state="normal")
         else:
-            self.lbl_cli.config(text=f"Cliente registrado sin compras · {c.get('segmento') or ''}", foreground="#5B6475")
+            self.lbl_cli.config(text=f"Cliente registrado sin compras · {c.get('segmento') or ''}", foreground="#7A6F62")
             self.btn_repetir.configure(state="disabled")
 
     def limpiar_cliente(self):
@@ -283,7 +283,7 @@ class VistaPOS(ttk.Frame):
         self.btn_repetir.configure(state="disabled")
         self.lst.grid_remove()
         self.lbl_cli.config(text="Escriba DNI, RUC o nombre: el sistema sugiere clientes guardados.",
-                            foreground="#5B6475")
+                            foreground="#7A6F62")
 
     def repetir_pedido(self):
         """Carga en el carrito el último pedido del cliente (con el stock de este local); luego se puede modificar."""
@@ -367,7 +367,7 @@ class VistaPOS(ttk.Frame):
         if v:
             self.lbl_var.config(text=f"SKU {v['sku']} · Precio {soles(v['precio_venta'])} (incluye IGV) · "
                                      f"Stock en tienda: {v['stock']}",
-                                foreground=ROJO if v["stock"] == 0 else "#5B6475")
+                                foreground=ROJO if v["stock"] == 0 else "#7A6F62")
 
     def agregar(self):
         v = self.variante_actual()
@@ -556,7 +556,7 @@ class VentanaResultado(Dialogo):
         for l in lineas:
             ttk.Label(self.cuerpo, text=l, font=("Helvetica", 11)).pack(anchor="w", pady=1)
         ttk.Label(self.cuerpo, text="Stock, kardex, caja, comprobante y comisión se actualizaron en una sola transacción.",
-                  wraplength=420, foreground="#5B6475").pack(anchor="w", pady=6)
+                  wraplength=420, foreground="#7A6F62").pack(anchor="w", pady=6)
         f = ttk.Frame(self.cuerpo)
         f.pack(fill="x", side="bottom")
         boton(f, "Ver comprobante", self.ver, "primary").pack(side="left")

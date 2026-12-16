@@ -18,7 +18,8 @@ from matplotlib.figure import Figure
 import analytics as an
 from ui.comun import TarjetaKPI, boton, error, soles, titulo_vista
 
-AZUL, ROJO, GRIS, AMBAR, VERDE = "#1B2A4A", "#A6192E", "#9AA5B8", "#E0A33A", "#2E7D32"
+# Paleta de la marca (logo): corteza, queso, piedra, lago, pasto
+AZUL, ROJO, GRIS, AMBAR, VERDE = "#7A4A22", "#D9A21B", "#B9AE9C", "#2E6E95", "#4E7D3A"
 
 
 class VistaDashboard(ttk.Frame):
@@ -39,7 +40,7 @@ class VistaDashboard(ttk.Frame):
         self.hasta = tk.StringVar()
         ttk.Entry(barra, textvariable=self.hasta, width=11).pack(side="left")
         boton(barra, "Aplicar", self.refrescar, "primary").pack(side="left", padx=6)
-        self.lbl_periodo = ttk.Label(barra, foreground="#5B6475")
+        self.lbl_periodo = ttk.Label(barra, foreground="#7A6F62")
         self.lbl_periodo.pack(side="right")
 
         tarjetas = ttk.Frame(self)
@@ -119,7 +120,7 @@ class VistaDashboard(ttk.Frame):
         comp = an.comparativo_anual_mensual(self.conn)
         meses = ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
         ancho = 0.8 / max(len(comp.columns), 1)
-        for i, (anio, col) in enumerate(zip(comp.columns, (GRIS, AZUL, ROJO))):
+        for i, (anio, col) in enumerate(zip(comp.columns, (GRIS, ROJO, AZUL)[-len(comp.columns):])):
             ax2.bar([m + i * ancho for m in range(12)], comp[anio].reindex(range(1, 13)).fillna(0), width=ancho,
                     color=col, label=str(anio))
         ax2.set_xticks([m + ancho / 2 for m in range(12)], meses)

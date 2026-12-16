@@ -67,7 +67,7 @@ class VistaPedidosWeb(ttk.Frame):
         self.det = Tabla(self, [("SKU", 140, "w"), ("Producto", 260, "w"), ("Cantidad", 80, "center"),
                                 ("P. unit.", 90, "e"), ("Importe", 100, "e")], alto=4)
         self.det.pack(fill="x", pady=(6, 0))
-        self.lbl = ttk.Label(self, foreground="#5B6475")
+        self.lbl = ttk.Label(self, foreground="#7A6F62")
         self.lbl.pack(anchor="w", pady=4)
         self.refrescar()
 

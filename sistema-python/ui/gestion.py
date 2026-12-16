@@ -318,8 +318,8 @@ class VistaComisiones(ttk.Frame):
         self.ax.clear()
         if len(df):
             y = range(len(df))
-            self.ax.barh(list(y), df["ventas_netas"], color="#1B2A4A", label="Ventas netas")
-            self.ax.scatter(df["meta"], list(y), color="#A6192E", marker="|", s=900, linewidths=3, label="Meta", zorder=3)
+            self.ax.barh(list(y), df["ventas_netas"], color="#7A4A22", label="Ventas netas")
+            self.ax.scatter(df["meta"], list(y), color="#D9A21B", marker="|", s=900, linewidths=3, label="Meta", zorder=3)
             self.ax.set_yticks(list(y), [n.split()[0] + " " + n.split()[1] for n in df["nombre"]])
             self.ax.invert_yaxis()
             self.ax.set_title(f"Ventas netas vs. meta — {self.cb.get()}", fontsize=10)

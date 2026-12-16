@@ -169,7 +169,7 @@ class VistaCaja(ttk.Frame):
         self.cb_mv_caja = ttk.Combobox(f, state="readonly", width=30)
         self.cb_mv_caja.pack(side="left", padx=4)
         boton(f, "Buscar", self.cargar_movimientos, "primary").pack(side="left", padx=4)
-        boton(f, "Reporte PDF y Excel", self.reporte_movimientos, "danger").pack(side="right")
+        boton(f, "Reporte PDF y Excel", self.reporte_movimientos, "primary").pack(side="right")
         ttk.Label(tab, text="Cada fila muestra a nombre de quién estaba la caja (Responsable) y quién hizo el "
                             "movimiento (Registró). Las ventas se resumen en el cierre.",
                   foreground="#555").pack(anchor="w", pady=(0, 4))

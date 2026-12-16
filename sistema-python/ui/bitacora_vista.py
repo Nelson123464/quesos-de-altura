@@ -48,7 +48,7 @@ class VistaBitacora(ttk.Frame):
         for cb in (self.cb_p, self.cb_m):
             cb.bind("<<ComboboxSelected>>", lambda _e: self.refrescar())
         boton(f, "Filtrar", self.refrescar, "secondary").pack(side="left")
-        boton(f, "PDF y Excel", self.exportar, "danger").pack(side="right")
+        boton(f, "PDF y Excel", self.exportar, "primary").pack(side="right")
         self.lbl = ttk.Label(self, font=("Helvetica", 10, "bold"))
         self.lbl.pack(anchor="w")
         self.t = Tabla(self, [("Fecha y hora", 135, "w"), ("Persona", 170, "w"), ("Rol", 85, "w"), ("Local", 140, "w"),

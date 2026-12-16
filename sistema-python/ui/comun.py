@@ -14,10 +14,12 @@ import ttkbootstrap as tb
 
 import config
 
-AZUL = "#1B2A4A"
-ROJO = "#A6192E"
-GRIS = "#F5F7FA"
-VERDE = "#15803D"
+# Colores de la marca (ver ui/tema.py). AZUL conserva su nombre por compatibilidad con todas las vistas, pero ahora
+# es el café de la corteza del queso: títulos y cifras principales.
+AZUL = "#5B3A1E"
+ROJO = "#B3402A"        # terracota: errores, faltantes, acciones destructivas
+GRIS = "#FAF6EC"        # crema
+VERDE = "#3F7A2E"       # verde pasto
 
 
 EXTENSIONES_EXCEL = {".xlsx", ".xlsm", ".xls", ".csv"}
@@ -87,7 +89,7 @@ def titulo_vista(padre, texto: str, subtitulo: str = "") -> ttk.Frame:
     f.pack(fill="x", pady=(0, 8))
     ttk.Label(f, text=texto, font=("Helvetica", 17, "bold"), foreground=AZUL).pack(anchor="w")
     if subtitulo:
-        ttk.Label(f, text=subtitulo, font=("Helvetica", 10), foreground="#5B6475").pack(anchor="w")
+        ttk.Label(f, text=subtitulo, font=("Helvetica", 10), foreground="#7A6F62").pack(anchor="w")
     return f
 
 
@@ -110,10 +112,10 @@ class Tabla(ttk.Frame):
         self.rowconfigure(0, weight=1)
         self.columnconfigure(0, weight=1)
         self.tree.tag_configure("par", background="#FFFFFF")
-        self.tree.tag_configure("impar", background="#F3F6FA")
-        self.tree.tag_configure("critico", background="#FDEBEE", foreground=ROJO)
-        self.tree.tag_configure("alerta", background="#FFF4E5")
-        self.tree.tag_configure("ok", background="#E8F5E9")
+        self.tree.tag_configure("impar", background="#FAF6EC")
+        self.tree.tag_configure("critico", background="#F9E3DC", foreground=ROJO)
+        self.tree.tag_configure("alerta", background="#FBF0D2")
+        self.tree.tag_configure("ok", background="#E7F0DF")
 
     def limpiar(self) -> None:
         self.tree.delete(*self.tree.get_children())
@@ -137,7 +139,7 @@ class TarjetaKPI(ttk.Frame):
 
     def __init__(self, padre, titulo: str):
         super().__init__(padre, padding=10, relief="ridge", borderwidth=1)
-        ttk.Label(self, text=titulo.upper(), font=("Helvetica", 8, "bold"), foreground="#5B6475").pack(anchor="w")
+        ttk.Label(self, text=titulo.upper(), font=("Helvetica", 8, "bold"), foreground="#7A6F62").pack(anchor="w")
         self.valor = ttk.Label(self, text="—", font=("Helvetica", 18, "bold"), foreground=AZUL)
         self.valor.pack(anchor="w")
         self.var = ttk.Label(self, text="", font=("Helvetica", 9))
@@ -146,7 +148,7 @@ class TarjetaKPI(ttk.Frame):
     def actualizar(self, valor: str, variacion: float | None = None, texto_extra: str = "vs. periodo anterior") -> None:
         self.valor.config(text=valor)
         if variacion is None:
-            self.var.config(text=texto_extra if texto_extra != "vs. periodo anterior" else "", foreground="#5B6475")
+            self.var.config(text=texto_extra if texto_extra != "vs. periodo anterior" else "", foreground="#7A6F62")
         else:
             signo = "▲" if variacion >= 0 else "▼"
             self.var.config(text=f"{signo} {abs(variacion):.1f}% {texto_extra}",

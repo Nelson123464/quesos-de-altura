@@ -46,10 +46,10 @@ class VistaGerente(ttk.Frame):
             f = ttk.Frame(self.kpi, padding=8, relief="ridge", borderwidth=1)
             f.grid(row=0, column=i, sticky="nsew", padx=3)
             self.kpi.columnconfigure(i, weight=1)
-            ttk.Label(f, text=t.upper(), font=("Helvetica", 8, "bold"), foreground="#5B6475").pack(anchor="w")
+            ttk.Label(f, text=t.upper(), font=("Helvetica", 8, "bold"), foreground="#7A6F62").pack(anchor="w")
             v = ttk.Label(f, text="—", font=("Helvetica", 16, "bold"), foreground=AZUL)
             v.pack(anchor="w")
-            s = ttk.Label(f, text="", font=("Helvetica", 8), foreground="#5B6475")
+            s = ttk.Label(f, text="", font=("Helvetica", 8), foreground="#7A6F62")
             s.pack(anchor="w")
             self.tarjetas[k] = (v, s)
 
@@ -62,13 +62,13 @@ class VistaGerente(ttk.Frame):
                 ("Despachar a ferias", self.despacho, "info"),
                 ("Reponer alertas de stock", self.reponer, "warning")]),
             ("Ventas y caja", [
-                ("Punto de venta", lambda: self.app.navegar("POS"), "danger"),
+                ("Punto de venta", lambda: self.app.navegar("POS"), "primary"),
                 ("Pedidos web (página y portal)", lambda: self.app.navegar("Pedidos web"), "warning"),
                 ("Caja y arqueo", lambda: self.app.navegar("Caja"), "primary"),
                 ("Buscar o anular venta", self.buscar_venta, "primary"),
                 ("Reenviar comprobantes a SUNAT", self.reenviar_sunat, "secondary")]),
             ("Control y reportes", [
-                ("Reportes de gestión (PDF/Excel)", self.reportes, "danger"),
+                ("Reportes de gestión (PDF/Excel)", self.reportes, "primary"),
                 ("Desempeño por cajero", lambda: self.reportes("cajeros"), "primary"),
                 ("Bitácora de actividades", lambda: self.app.navegar("Bitácora"), "primary"),
                 ("Cierre mensual de caja", self.cierre, "primary"),
@@ -111,7 +111,7 @@ class VistaGerente(ttk.Frame):
                      ("Meta mensual", f"{p['meta_kg_mes']} kg · {soles(p['meta_ventas_mes'])}")):
             f = ttk.Frame(pl)
             f.pack(fill="x")
-            ttk.Label(f, text=k, foreground="#5B6475").pack(side="left")
+            ttk.Label(f, text=k, foreground="#7A6F62").pack(side="left")
             ttk.Label(f, text=v, font=("Helvetica", 10, "bold")).pack(side="right")
         self.lbl_equilibrio = ttk.Label(pl, font=("Helvetica", 9, "bold"))
         self.lbl_equilibrio.pack(anchor="w", pady=(6, 0))
@@ -351,7 +351,7 @@ class VentanaReposicion(Dialogo):
         sug = sv.sugerencias_reposicion(self.conn)
         ttk.Label(self.cuerpo, text="Se lleva cada ítem al DOBLE de su stock mínimo: los insumos se compran al último "
                                     "proveedor y los quesos se producen en la planta (descontando la leche).",
-                  wraplength=680, foreground="#5B6475").pack(anchor="w")
+                  wraplength=680, foreground="#7A6F62").pack(anchor="w")
         t = Tabla(self.cuerpo, [("SKU", 150, "w"), ("Producto", 230, "w"), ("Stock", 60, "center"),
                                 ("Mínimo", 60, "center"), ("Acción", 100, "center"), ("Cantidad", 80, "center")],
                   alto=11)
@@ -441,7 +441,7 @@ class VentanaCierreMensual(Dialogo):
         self.cb.set(meses[0] if meses else date.today().strftime("%Y-%m"))
         self.cb.pack(side="left", padx=6)
         self.cb.bind("<<ComboboxSelected>>", lambda _e: self.calcular())
-        boton(f, "PDF y Excel (imprimir, correo, USB)", self.exportar, "danger").pack(side="right")
+        boton(f, "PDF y Excel (imprimir, correo, USB)", self.exportar, "primary").pack(side="right")
         self.lbl = ttk.Label(self.cuerpo, font=("Helvetica", 11, "bold"))
         self.lbl.pack(anchor="w", pady=(8, 2))
         self.t = Tabla(self.cuerpo, [("Concepto", 420, "w"), ("Importe / valor", 170, "e")], alto=20)

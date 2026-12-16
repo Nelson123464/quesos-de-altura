@@ -50,7 +50,7 @@ class VistaInventario(ttk.Frame):
                            alto=20)
         self.tabla.pack(fill="both", expand=True)
         self.tabla.tree.bind("<Double-1>", lambda _e: self.kardex())
-        self.lbl = ttk.Label(self, foreground="#5B6475")
+        self.lbl = ttk.Label(self, foreground="#7A6F62")
         self.lbl.pack(anchor="w", pady=4)
         self.refrescar()
 
@@ -139,7 +139,7 @@ class VentanaKardex(Dialogo):
         margen = (v["precio_venta"] / 1.18 - v["costo_promedio"]) / (v["precio_venta"] / 1.18) * 100
         ttk.Label(self.cuerpo, text=f"SKU {sku} · Precio {soles(v['precio_venta'])} · Costo promedio "
                                     f"{soles(v['costo_promedio'])} · Margen {margen:.1f}% · Stock mínimo {v['stock_minimo']}",
-                  foreground="#5B6475").pack(anchor="w", pady=(0, 6))
+                  foreground="#7A6F62").pack(anchor="w", pady=(0, 6))
         self.df = pd.read_sql("""SELECT m.fecha, t.codigo AS tienda, m.tipo, m.documento, m.cantidad,
                                  m.saldo_cantidad, m.costo_unit, m.costo_promedio, m.motivo
                                  FROM movimiento_inv m JOIN tienda t ON t.id = m.id_tienda
@@ -233,7 +233,7 @@ class VentanaProduccion(Dialogo):
         self.lbl.pack(anchor="w", pady=10)
         ttk.Label(c, text=f"Receta: {config.LITROS_LECHE_POR_KG} L de leche por kg · 1 bolsa y 1 etiqueta por pieza · "
                           "cuajo, sal y gas por lote · esporas solo en queso azul. Si falta un insumo, no se registra nada.",
-                  wraplength=500, foreground="#5B6475").pack(anchor="w")
+                  wraplength=500, foreground="#7A6F62").pack(anchor="w")
         boton(c, "Registrar ingreso de producción", self.guardar, "success").pack(pady=10)
         self.calcular()
 

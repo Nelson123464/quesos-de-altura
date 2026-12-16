@@ -56,7 +56,7 @@ class VistaPersonal(ttk.Frame):
         boton(acciones, "Generar código nuevo", self.regenerar, "warning").pack(side="left")
         boton(acciones, "Activar / desactivar", self.cambiar_estado, "secondary").pack(side="left", padx=6)
         boton(acciones, "Copiar código", self.copiar, "info-outline").pack(side="left")
-        self.lbl = ttk.Label(izq, foreground="#5B6475")
+        self.lbl = ttk.Label(izq, foreground="#7A6F62")
         self.lbl.pack(anchor="w")
 
         der = ttk.Labelframe(cuerpo, text=" Nuevo encargado o cajero ", padding=10)
@@ -81,7 +81,7 @@ class VistaPersonal(ttk.Frame):
         self.cb_local.grid(row=7, column=0, sticky="ew", pady=(0, 10))
         boton(der, "Crear y generar código", self.crear, "success").grid(row=8, column=0, sticky="ew")
         ttk.Label(der, text="El código de 6 dígitos se genera automáticamente y solo lo ve el gerente. "
-                            "Entréguelo en persona al trabajador.", wraplength=230, foreground="#5B6475",
+                            "Entréguelo en persona al trabajador.", wraplength=230, foreground="#7A6F62",
                   font=("Helvetica", 8)).grid(row=9, column=0, sticky="w", pady=(8, 0))
         jer = ttk.Labelframe(der, text=" Qué puede hacer cada rol ", padding=8)
         jer.grid(row=10, column=0, sticky="ew", pady=(12, 0))

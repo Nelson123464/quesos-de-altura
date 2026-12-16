@@ -20,7 +20,8 @@ import services as sv
 from ui.automatizacion import VistaAutomatizacion, VistaReportes
 from ui.bitacora_vista import VistaBitacora
 from ui.caja import VistaCaja
-from ui.comun import AZUL, boton, error
+from ui import tema
+from ui.comun import boton, error
 from ui.dashboard import VistaDashboard
 from ui.gerente import VistaGerente
 from ui.gestion import VistaClientes, VistaComisiones, VistaComprobantes
@@ -28,26 +29,30 @@ from ui.inventario import VistaCompras, VistaInventario
 from ui.pedidos_web import VistaPedidosWeb
 from ui.personal import VistaPersonal
 from ui.pos import VistaPOS
+from ui.predictiva import VistaPredictiva
 
 VISTAS = {
     "Gestión": VistaGerente, "Dashboard": VistaDashboard, "POS": VistaPOS, "Pedidos web": VistaPedidosWeb, "Inventario": VistaInventario, "Compras": VistaCompras,
     "Clientes": VistaClientes, "Caja": VistaCaja, "Comprobantes": VistaComprobantes,
     "Comisiones": VistaComisiones, "Personal": VistaPersonal, "Automatización Excel": VistaAutomatizacion, "Reportes": VistaReportes,
-    "Bitácora": VistaBitacora,
+    "Bitácora": VistaBitacora, "Analítica": VistaPredictiva,
 }
 ETIQUETAS_MENU = {
     "Gestión": "Gestión del gerente", "Dashboard": "Dashboard", "POS": "Punto de venta", "Pedidos web": "Pedidos web", "Inventario": "Inventario / Producción", "Compras": "Compras de insumos",
     "Clientes": "Clientes", "Caja": "Caja / Arqueo", "Comprobantes": "Comprobantes SUNAT",
     "Comisiones": "Comisiones", "Personal": "Personal y accesos", "Automatización Excel": "Automatización Excel", "Reportes": "Reportes",
-    "Bitácora": "Bitácora de actividades",
+    "Bitácora": "Bitácora de actividades", "Analítica": "Analítica predictiva (ML)",
 }
 
 
 def crear_ventana() -> tb.Window:
     try:
-        return tb.Window(themename="cosmo")
+        root = tb.Window(themename="cosmo")
     except Exception:
-        return tb.Window()
+        root = tb.Window()
+    tema.registrar_tema(root.style)          # colores de la marca (logo): café, dorado y crema
+    tema.icono_ventana(root)
+    return root
 
 
 class AppQuesosAltura:
@@ -85,15 +90,23 @@ class AppQuesosAltura:
     def mostrar_login(self):
         for w in self.root.winfo_children():
             w.destroy()
-        fondo = tk.Frame(self.root, bg=AZUL)
+        fondo = tk.Frame(self.root, bg=tema.CAFE_OSCURO)
         fondo.pack(fill="both", expand=True)
-        caja = ttk.Frame(fondo, padding=30)
+        tk.Frame(fondo, bg=tema.DORADO, height=4).pack(fill="x", side="top")
+        tk.Label(fondo, text="Sabor natural del altiplano  ·  Puno, Perú", bg=tema.CAFE_OSCURO, fg=tema.DORADO_CLARO,
+                 font=("Helvetica", 9, "italic")).pack(side="bottom", pady=10)
+        caja = ttk.Frame(fondo, padding=(34, 20))
         caja.place(relx=0.5, rely=0.5, anchor="center")
-        ttk.Label(caja, text="QUESOS DE ALTURA", font=("Helvetica", 26, "bold"), foreground="#A6192E").pack()
-        ttk.Label(caja, text="Sabor natural del altiplano", font=("Helvetica", 10, "italic"), foreground="#5B6475").pack()
+        logo = tema.imagen_logo(150)
+        if logo:
+            ttk.Label(caja, image=logo).pack()
+        else:
+            ttk.Label(caja, text="QUESOS DE ALTURA", font=("Helvetica", 24, "bold"), foreground=tema.CORTEZA).pack()
+        ttk.Label(caja, text="Sistema Integral de Ventas", font=("Helvetica", 13, "bold"),
+                  foreground=tema.TINTA).pack(pady=(4, 0))
         ttk.Label(caja, text=f"{config.EMPRESA['razon_social']} · RUC {config.EMPRESA['ruc']}",
-                  font=("Helvetica", 9)).pack(pady=(4, 0))
-        ttk.Label(caja, text=config.EMPRESA["direccion"], font=("Helvetica", 9), foreground="#5B6475").pack(pady=(0, 16))
+                  font=("Helvetica", 9), foreground=tema.GRIS_PIEDRA).pack(pady=(2, 0))
+        ttk.Label(caja, text=config.EMPRESA["direccion"], font=("Helvetica", 9), foreground=tema.GRIS_PIEDRA).pack(pady=(0, 12))
         self.v_user, self.v_clave = tk.StringVar(), tk.StringVar()
         ttk.Label(caja, text="Usuario").pack(anchor="w")
         e = ttk.Entry(caja, textvariable=self.v_user, width=32)
@@ -106,9 +119,9 @@ class AppQuesosAltura:
         self.cb_tienda = ttk.Combobox(caja, values=list(self.tiendas), state="readonly")
         self.cb_tienda.set(next(iter(self.tiendas)))
         self.cb_tienda.pack(fill="x")
-        boton(caja, "INGRESAR", self.ingresar, "danger").pack(fill="x", pady=16, ipady=4)
+        boton(caja, "INGRESAR", self.ingresar, "primary").pack(fill="x", pady=14, ipady=4)
         ttk.Label(caja, text="Encargados y cajeros: ingrese con su usuario y el código de acceso que le entregó "
-                             "el gerente.", font=("Helvetica", 8), foreground="#5B6475", wraplength=300).pack()
+                             "el gerente.", font=("Helvetica", 8), foreground=tema.GRIS_PIEDRA, wraplength=300).pack()
         db.modo_solo_lectura(self.conn, False)
         c.bind("<Return>", lambda _e: self.ingresar())
         e.focus_set()
@@ -146,49 +159,73 @@ class AppQuesosAltura:
     def construir_principal(self):
         for w in self.root.winfo_children():
             w.destroy()
-        cab = tk.Frame(self.root, bg=AZUL, height=52)
+        # Cabecera con el logo de la empresa sobre fondo crema y un filete dorado
+        cab = tk.Frame(self.root, bg=tema.CREMA)
         cab.pack(fill="x")
-        tk.Label(cab, text="  QUESOS DE ALTURA", bg=AZUL, fg="white", font=("Helvetica", 16, "bold")).pack(side="left")
-        tk.Label(cab, text=f"   {config.EMPRESA['razon_social']} · RUC {config.EMPRESA['ruc']}", bg=AZUL,
-                 fg="#C9D3E6", font=("Helvetica", 9)).pack(side="left")
-        tk.Label(cab, text=f"{self.tienda_nombre}   ", bg=AZUL, fg="#C9D3E6",
-                 font=("Helvetica", 9)).pack(side="right")
+        logo = tema.imagen_logo(50)
+        if logo:
+            tk.Label(cab, image=logo, bg=tema.CREMA).pack(side="left", padx=(12, 8), pady=4)
+        textos = tk.Frame(cab, bg=tema.CREMA)
+        textos.pack(side="left")
+        tk.Label(textos, text="QUESOS DE ALTURA", bg=tema.CREMA, fg=tema.CORTEZA,
+                 font=("Georgia", 17, "bold")).pack(anchor="w")
+        tk.Label(textos, text=f"{config.EMPRESA['razon_social']} · RUC {config.EMPRESA['ruc']} · Sabor natural del altiplano",
+                 bg=tema.CREMA, fg=tema.GRIS_PIEDRA, font=("Helvetica", 9)).pack(anchor="w")
+        tk.Label(cab, text=f"{self.tienda_nombre}   ", bg=tema.CREMA, fg=tema.CAFE,
+                 font=("Helvetica", 10, "bold")).pack(side="right")
+        tk.Frame(self.root, bg=tema.DORADO, height=3).pack(fill="x")
         # Franja de identificación: nombre y cargo de quien inició sesión (en el gerente, «Panel del gerente»)
         panel = "Panel del gerente" if self.usuario["rol"] == "GERENTE" else f"Panel de {self.usuario['rol'].lower()}"
-        tk.Label(self.root, text=f"  {panel}  ·  {self.usuario['nombre']}  ·  {self.cargo}", bg="#13203A",
-                 fg="#FBBF24", font=("Helvetica", 9, "bold"), anchor="w").pack(fill="x")
+        tk.Label(self.root, text=f"  {panel}  ·  {self.usuario['nombre']}  ·  {self.cargo}", bg=tema.CAFE,
+                 fg=tema.DORADO_CLARO, font=("Helvetica", 9, "bold"), anchor="w").pack(fill="x")
         if self.solo_lectura:
             tk.Label(self.root, text="  MODO PRUEBA — solo lectura: puede consultar todo, pero no registrar, modificar "
                                      "ni generar reportes. Ingrese con la clave real del gerente para operar.",
                      bg="#FEF3C7", fg="#92400E", font=("Helvetica", 9, "bold"), anchor="w").pack(fill="x")
         cuerpo = ttk.Frame(self.root)
         cuerpo.pack(fill="both", expand=True)
-        menu = tk.Frame(cuerpo, bg="#13203A", width=210)
+        menu = tk.Frame(cuerpo, bg=tema.CAFE_OSCURO, width=215)
         menu.pack(side="left", fill="y")
         menu.pack_propagate(False)
-        tk.Label(menu, text="MENÚ", bg="#13203A", fg="#9FB0CC", font=("Helvetica", 9, "bold")).pack(anchor="w",
-                                                                                                   padx=16, pady=(14, 6))
+        tk.Label(menu, text="MENÚ", bg=tema.CAFE_OSCURO, fg=tema.DORADO, font=("Helvetica", 9, "bold")).pack(
+            anchor="w", padx=16, pady=(8, 2))
+        # 15 módulos del gerente deben caber con «Cerrar sesión» en una laptop de 1366×768
+        alto_item = 4 if len(self.permisos) > 12 else 7
+        # «Cerrar sesión» se empaqueta primero: así nunca queda fuera de la pantalla
+        tk.Button(menu, text="  Cerrar sesión", anchor="w", relief="flat", bd=0, bg=tema.CAFE_OSCURO,
+                  fg=tema.DORADO_CLARO, activebackground=tema.TERRACOTA, activeforeground="white",
+                  font=("Helvetica", 10), padx=10, pady=8, cursor="hand2",
+                  command=self.cerrar_sesion).pack(side="bottom", fill="x", pady=(2, 6))
+        tk.Frame(menu, bg=tema.CAFE, height=1).pack(side="bottom", fill="x", padx=12)
         self.botones = {}
         for clave in self.permisos:
             b = tk.Button(menu, text="  " + ETIQUETAS_MENU[clave], anchor="w", relief="flat", bd=0,
-                          bg="#13203A", fg="white", activebackground="#A6192E", activeforeground="white",
-                          font=("Helvetica", 11), padx=10, pady=8, cursor="hand2",
+                          bg=tema.CAFE_OSCURO, fg="#F3EAD7", activebackground=tema.DORADO,
+                          activeforeground=tema.TINTA, font=("Helvetica", 10), padx=10, pady=alto_item, cursor="hand2",
                           command=lambda k=clave: self.navegar(k))
             b.pack(fill="x")
+            b.bind("<Enter>", lambda _e, k=clave: self._resaltar(k, True))
+            b.bind("<Leave>", lambda _e, k=clave: self._resaltar(k, False))
             self.botones[clave] = b
-        tk.Button(menu, text="  Cerrar sesión", anchor="w", relief="flat", bd=0, bg="#13203A", fg="#F4A6B1",
-                  font=("Helvetica", 10), padx=10, pady=8, command=self.cerrar_sesion).pack(side="bottom", fill="x",
-                                                                                             pady=10)
         self.contenido = ttk.Frame(cuerpo)
         self.contenido.pack(side="left", fill="both", expand=True)
-        self.barra_estado = ttk.Label(self.root, text="", anchor="w", font=("Helvetica", 8), foreground="#5B6475")
+        self.barra_estado = ttk.Label(self.root, text="", anchor="w", font=("Helvetica", 8), foreground=tema.GRIS_PIEDRA)
         self.barra_estado.pack(fill="x", side="bottom")
+
+    def _resaltar(self, clave: str, encima: bool):
+        """Efecto al pasar el mouse por el menú (el módulo activo queda siempre en dorado)."""
+        if clave == getattr(self, "modulo_actual", None):
+            return
+        self.botones[clave].configure(bg=tema.CAFE if encima else tema.CAFE_OSCURO)
 
     def navegar(self, clave: str):
         if clave not in self.permisos:
             return
+        self.modulo_actual = clave
         for k, b in self.botones.items():
-            b.configure(bg="#A6192E" if k == clave else "#13203A")
+            activo = k == clave
+            b.configure(bg=tema.DORADO if activo else tema.CAFE_OSCURO, fg=tema.TINTA if activo else "#F3EAD7",
+                        font=("Helvetica", 10, "bold" if activo else "normal"))
         if self.vista_actual is not None:
             self.vista_actual.destroy()
         self.root.config(cursor="watch")

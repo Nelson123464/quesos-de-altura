@@ -41,11 +41,11 @@ class VentanaComprobante(Dialogo):
                       font=("Helvetica", 13, "bold"), foreground=VERDE).pack(anchor="w")
             ttk.Label(self.cuerpo, text=f"Total {soles(res['total'])} · Vuelto {soles(res['vuelto'])} · SUNAT: "
                                         f"{res['estado_sunat']} · Atendió: {cab['cajero']} (turno {cab['turno']})",
-                      foreground="#5B6475").pack(anchor="w", pady=(0, 6))
+                      foreground="#7A6F62").pack(anchor="w", pady=(0, 6))
         else:
             ttk.Label(self.cuerpo, text=f"{self.nombre} · {cab['nombre_receptor']} · {soles(cab['total'])} · "
                                         f"atendió {cab['cajero']} (turno {cab['turno']}) · SUNAT {cab['estado_sunat']}",
-                      foreground="#5B6475").pack(anchor="w", pady=(0, 6))
+                      foreground="#7A6F62").pack(anchor="w", pady=(0, 6))
 
         cuerpo = ttk.Frame(self.cuerpo)
         cuerpo.pack(fill="both", expand=True)

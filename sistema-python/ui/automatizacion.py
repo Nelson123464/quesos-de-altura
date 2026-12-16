@@ -29,13 +29,13 @@ class VistaAutomatizacion(ttk.Frame):
             ("3. Procesar lote", f"Todo lo que esté en la carpeta entrada/ ({config.ENTRADA_DIR.name}).",
              "Procesar carpeta", self.lote, "success"),
             ("4. Libro maestro", "Plantillas + caso con errores + reporte gerencial completo.", "Generar libro maestro",
-             self.maestro, "danger"),
+             self.maestro, "warning"),
         ]
         for i, (t, d, b, cmd, est) in enumerate(tarjetas):
             f = ttk.Labelframe(pasos, text=f" {t} ", padding=10)
             f.grid(row=0, column=i, sticky="nsew", padx=4)
             pasos.columnconfigure(i, weight=1)
-            ttk.Label(f, text=d, wraplength=230, foreground="#5B6475").pack(anchor="w", pady=(0, 8))
+            ttk.Label(f, text=d, wraplength=230, foreground="#7A6F62").pack(anchor="w", pady=(0, 8))
             boton(f, b, cmd, est).pack(fill="x")
         ttk.Label(self, text="Historial de importaciones (lote_importacion)", font=("Helvetica", 11, "bold")).pack(
             anchor="w", pady=(10, 2))
@@ -46,7 +46,7 @@ class VistaAutomatizacion(ttk.Frame):
         self.tabla.pack(fill="x")
         ttk.Label(self, text="Bitácora (logs/automatizacion.log)", font=("Helvetica", 11, "bold")).pack(anchor="w",
                                                                                                        pady=(10, 2))
-        self.txt = tk.Text(self, height=9, font=("Courier", 9), bg="#13203A", fg="#9FE8B0")
+        self.txt = tk.Text(self, height=9, font=("Courier", 9), bg="#2E2117", fg="#E9D8B2")
         self.txt.pack(fill="both", expand=True)
         self.refrescar()
 
@@ -112,7 +112,7 @@ class VistaReportes(ttk.Frame):
                                                                else ""), padding=10)
         g.pack(fill="x", pady=(4, 10))
         for i, (k, nombre) in enumerate((k, v) for k, v in rp.REPORTES.items() if rol in rp.ROLES_REPORTE[k]):
-            boton(g, nombre, lambda k=k: VentanaReportes(self, self.app, k), "primary" if i else "danger").grid(
+            boton(g, nombre, lambda k=k: VentanaReportes(self, self.app, k), "info" if i else "primary").grid(
                 row=i // 3, column=i % 3, sticky="we", padx=3, pady=3, ipady=3)
         for c in range(3):
             g.columnconfigure(c, weight=1)
@@ -136,7 +136,7 @@ class VistaReportes(ttk.Frame):
         boton(b, "Abrir carpeta de reportes", lambda: abrir_archivo(config.REPORTES_DIR), "secondary").pack(side="left")
         hojas = ("Resumen · Diario · Mensual · Anual · Registro_Ventas (Formato 14.1) · Kardex · Stock_Critico · "
                  "Rotacion · Vendedores · Clientes_RFM")
-        ttk.Label(self, text=f"Hojas del reporte: {hojas}", wraplength=900, foreground="#5B6475").pack(anchor="w", pady=8)
+        ttk.Label(self, text=f"Hojas del reporte: {hojas}", wraplength=900, foreground="#7A6F62").pack(anchor="w", pady=8)
         self.lbl.pack(anchor="w")
 
     def refrescar(self):
