@@ -179,14 +179,18 @@ class VistaPOS(ttk.Frame):
 
     # ------------------------------------------------------------------
     def refrescar(self):
-        t = sv.turno_abierto(self.conn, self.app.id_tienda)
+        t = sv.turno_para_cobrar(self.conn, self.app.id_tienda, self.app.usuario["id"])
         if t:
-            abrio = self.conn.execute("SELECT nombre FROM usuario WHERE id = ?", (t["id_usuario"],)).fetchone()[0]
-            self.lbl_caja.config(text=f"● Cobra: {self.app.usuario['nombre']}  ·  Caja ABIERTA — turno N.° {t['id']} "
-                                      f"abierto por {abrio} a las {t['fecha_apertura'][11:16]}", foreground=VERDE)
+            resp = sv._nombre_usuario(self.conn, t["id_usuario"])
+            abrio = sv._nombre_usuario(self.conn, t["id_abierto_por"])
+            propia = "" if t["id_usuario"] == self.app.usuario["id"] else f" (responsable {resp})"
+            self.lbl_caja.config(text=f"● Cobra: {self.app.usuario['nombre']}  ·  {sv.nombre_caja(self.conn, t['id_caja'])}"
+                                      f"{propia} ABIERTA — turno N.° {t['id']}, abierta por {abrio} a las "
+                                      f"{t['fecha_apertura'][11:16]}", foreground=VERDE)
             self.btn_abrir.pack_forget()
         else:
-            self.lbl_caja.config(text="● Caja CERRADA — ábrala aquí mismo para empezar a vender", foreground=ROJO)
+            self.lbl_caja.config(text="● No tiene una caja abierta a su nombre — ábrala aquí o pida al encargado que "
+                                      "se la abra (menú Caja / Arqueo)", foreground=ROJO)
             self.btn_abrir.pack(side="left", padx=10)
         # Quien atiende: cajeros, encargados y vendedores del local (y el gerente); por defecto, quien inició sesión
         vend = self.conn.execute("""SELECT e.id, u.nombre, e.cargo FROM empleado e JOIN usuario u ON u.id = e.id_usuario
@@ -204,8 +208,8 @@ class VistaPOS(ttk.Frame):
 
     def abrir_caja(self):
         from tkinter import simpledialog
-        monto = simpledialog.askfloat("Abrir caja", "Fondo inicial de caja (S/):", initialvalue=200.0, minvalue=0,
-                                      parent=self)
+        monto = simpledialog.askfloat("Abrir caja", "Se abrirá la primera caja libre del local a su nombre.\n"
+                                      "Fondo inicial de caja (S/):", initialvalue=200.0, minvalue=0, parent=self)
         if monto is None:
             return
         try:
@@ -435,8 +439,8 @@ class VistaPOS(ttk.Frame):
         if not self.carrito:
             error("POS", "El carrito está vacío.")
             return
-        if not sv.turno_abierto(self.conn, self.app.id_tienda):
-            error("Caja cerrada", "Abra un turno de caja antes de vender.")
+        if not sv.turno_para_cobrar(self.conn, self.app.id_tienda, self.app.usuario["id"]):
+            error("Caja cerrada", "No tiene una caja abierta a su nombre. Ábrala o pida al encargado que se la abra.")
             return
         if self.cb_vend.get() not in self.vendedores:
             error("Vendedor", "Seleccione el vendedor que atendió la venta.")

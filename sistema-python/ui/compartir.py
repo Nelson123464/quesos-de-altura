@@ -376,6 +376,7 @@ class VentanaReportes(Dialogo):
 
     def ajustar(self):
         visibles = {"turno": ("turno",), "cajeros": ("desde", "hasta", "local"),
+                    "movimientos": ("desde", "hasta", "cajero", "local"),
                     "ventas": ("desde", "hasta", "cajero", "local", "texto"), "cierre": ("periodo",),
                     "inventario": ("local",), "bitacora": ("desde", "hasta", "cajero", "modulo", "texto")}[self._clave()]
         for k, (l, w) in self.filas.items():
@@ -392,7 +393,7 @@ class VentanaReportes(Dialogo):
         if self._clave() == "turno":
             u = self.app.usuario["id"] if self.propio else None
             filas = rp.turnos(self.conn, "2000-01-01", date.today().isoformat(), u, None, 200)
-            self.turnos = {f"N.° {t['id']} · {t['fecha_apertura'][:16]} · {t['cajero']} · {t['local']} · {t['estado']}":
+            self.turnos = {f"N.° {t['id']} · {t['caja']} · {t['fecha_apertura'][:16]} · {t['cajero']} · {t['estado']}":
                            t["id"] for t in filas}
             self.cb_turno.config(values=list(self.turnos))
             if self.turnos:

@@ -57,8 +57,15 @@ class AppQuesosAltura:
         self.root = root
         self.conn = conn or db.inicializar()
         self.root.title(f"{config.EMPRESA['razon_social']} — Sistema Integral de Ventas")
-        self.root.geometry("1366x800")
-        self.root.minsize(1180, 700)
+        # La ventana se ajusta a la pantalla (en laptops de 1366×768 una ventana de 800 px de alto cortaba los botones
+        # de abajo) y se abre maximizada.
+        ancho, alto = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        self.root.geometry(f"{min(1366, ancho)}x{min(800, alto - 80)}+0+0")
+        self.root.minsize(min(1100, ancho), min(620, alto - 80))
+        try:
+            self.root.state("zoomed")
+        except tk.TclError:
+            pass
         self.root.bind("<F11>", lambda _e: self.root.attributes("-fullscreen",
                                                                 not self.root.attributes("-fullscreen")))
         self.root.bind("<Escape>", lambda _e: self.root.attributes("-fullscreen", False))
@@ -191,9 +198,13 @@ class AppQuesosAltura:
             self.vista_actual.pack(fill="both", expand=True)
         finally:
             self.root.config(cursor="")
-        turno = sv.turno_abierto(self.conn, self.id_tienda)
-        self.barra_estado.config(text=f"  Módulo: {ETIQUETAS_MENU[clave]}  ·  Caja: "
-                                      f"{'ABIERTA (turno ' + str(turno['id']) + ')' if turno else 'CERRADA'}  ·  "
+        turno = sv.turno_abierto(self.conn, self.id_tienda, id_usuario=self.usuario["id"])
+        n_abiertas = self.conn.execute("SELECT COUNT(*) FROM turno_caja WHERE id_tienda = ? AND estado = 'ABIERTO'",
+                                       (self.id_tienda,)).fetchone()[0]
+        mi_caja = (f"{sv.nombre_caja(self.conn, turno['id_caja'])} a su nombre (turno {turno['id']})" if turno
+                   else "ninguna a su nombre")
+        self.barra_estado.config(text=f"  Módulo: {ETIQUETAS_MENU[clave]}  ·  Cajas abiertas en el local: {n_abiertas}"
+                                      f" · {mi_caja}  ·  "
                                       f"BD: {config.DB_PATH.name}  ·  F11 pantalla completa")
 
     def _error_no_controlado(self, tipo, valor, tb_):
