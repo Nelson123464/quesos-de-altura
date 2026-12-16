@@ -124,7 +124,7 @@ class TestReportes(ConCarpetas):
                 nombre, datos = rp.generar(self.conn, tipo, fmt, p, "Prueba")
                 self.assertTrue((config.REPORTES_DIR / nombre).exists(), nombre)
                 self.assertTrue(datos.startswith(b"%PDF" if fmt == "pdf" else b"PK"), nombre)
-        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM bitacora WHERE accion = 'REPORTE'").fetchone()[0], 12)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM bitacora WHERE accion = 'REPORTE'").fetchone()[0], 2 * len(rp.REPORTES))
 
     def test_reporte_de_turno_y_cajeros_identifican_al_cajero(self):
         self.vender(2)
@@ -208,6 +208,112 @@ class TestEnvios(ConCarpetas):
         self.assertIsInstance(envios.unidades_extraibles(), list)
 
 
+class TestCajas(ConCarpetas):
+    """Varias cajas por local, apertura a nombre de un cajero, quién abrió/cerró y reporte de movimientos."""
+
+    def setUp(self):
+        super().setUp()
+        self.jefe = self.conn.execute("SELECT id FROM usuario WHERE username='jefe'").fetchone()[0]
+        self.vend = self.conn.execute("SELECT id FROM usuario WHERE username='vend'").fetchone()[0]
+        bitacora.fijar_sesion(self.conn, {"id": self.jefe, "username": "jefe", "nombre": "Gerente Prueba",
+                                          "rol": "GERENTE", "id_tienda": self.t}, self.t, "ESCRITORIO")
+
+    def tearDown(self):
+        bitacora.fijar_sesion(self.conn, None)
+        super().tearDown()
+
+    def test_cada_local_tiene_sus_cajas(self):
+        cajas = sv.cajas(self.conn, self.t)
+        self.assertEqual([c["nombre"] for c in cajas], config.CAJAS["PUN"])
+        self.assertEqual(sum(c["abierta"] for c in cajas), 1, "la base de pruebas abre una caja")
+
+    def test_gerente_abre_caja_a_nombre_de_otra_persona(self):
+        caja2 = sv.cajas(self.conn, self.t)[1]["id"]
+        id_t = sv.abrir_turno(self.conn, self.t, self.vend, 150.0, id_caja=caja2)
+        t = self.conn.execute("SELECT * FROM turno_caja WHERE id = ?", (id_t,)).fetchone()
+        self.assertEqual((t["id_usuario"], t["id_abierto_por"], t["id_caja"]), (self.vend, self.jefe, caja2))
+        ev = self.conn.execute("SELECT usuario, detalle FROM bitacora WHERE accion = 'APERTURA_CAJA' "
+                               "ORDER BY id DESC").fetchone()
+        self.assertEqual(ev["usuario"], "jefe")
+        self.assertIn("Vendedora Prueba", ev["detalle"])
+        # dos cajas abiertas a la vez en el mismo local; cada venta entra a la caja de quien cobra
+        r1 = sv.registrar_venta(self.conn, id_tienda=self.t, id_usuario=self.u, id_vendedor=self.v,
+                                items=[{"id_variante": 1, "cantidad": 1}], pagos={"EFECTIVO": 67.5})
+        r2 = sv.registrar_venta(self.conn, id_tienda=self.t, id_usuario=self.vend, id_vendedor=self.v,
+                                items=[{"id_variante": 1, "cantidad": 1}], pagos={"EFECTIVO": 67.5})
+        turno_de = lambda r: self.conn.execute("SELECT id_turno FROM venta WHERE id = ?", (r["id_venta"],)).fetchone()[0]
+        self.assertEqual((turno_de(r1), turno_de(r2)), (self.turno, id_t))
+
+    def test_no_se_abre_dos_veces_ni_dos_cajas_a_la_misma_persona(self):
+        caja1, caja2 = (c["id"] for c in sv.cajas(self.conn, self.t))
+        with self.assertRaises(sv.ErrorNegocio):
+            sv.abrir_turno(self.conn, self.t, self.vend, 0.0, id_caja=caja1)      # ya abierta
+        with self.assertRaises(sv.ErrorNegocio):
+            sv.abrir_turno(self.conn, self.t, self.u, 0.0, id_caja=caja2)         # el cajero ya tiene una
+        with self.assertRaises(sv.ErrorNegocio):
+            sv.abrir_turno(self.conn, self.t, self.u, 0.0, id_caja=sv.cajas(self.conn, self.t_jul)[0]["id"])
+
+    def test_el_cajero_no_abre_ni_cierra_cajas_ajenas(self):
+        caja2 = sv.cajas(self.conn, self.t)[1]["id"]
+        with self.assertRaises(sv.ErrorNegocio):
+            sv.abrir_turno(self.conn, self.t, self.vend, 0.0, id_caja=caja2, abierto_por=self.u)
+        with self.assertRaises(sv.ErrorNegocio):
+            sv.registrar_egreso(self.conn, self.turno, "Taxi", 5.0, id_usuario=self.vend)
+        with self.assertRaises(sv.ErrorNegocio):
+            sv.cerrar_turno(self.conn, self.turno, sv.desglosar_efectivo(100.0), id_usuario=self.vend)
+
+    def test_cajero_sin_caja_propia_no_cobra_en_la_ajena(self):
+        with self.assertRaises(sv.ErrorNegocio) as ctx:
+            sv.registrar_venta(self.conn, id_tienda=self.t, id_usuario=self.vend, id_vendedor=self.v,
+                               items=[{"id_variante": 1, "cantidad": 1}], pagos={"EFECTIVO": 67.5})
+        self.assertIn("Caja cerrada", str(ctx.exception))
+        # el supervisor sí puede cobrar si solo hay una caja abierta en el local
+        sv.registrar_venta(self.conn, id_tienda=self.t, id_usuario=self.jefe, id_vendedor=self.v,
+                           items=[{"id_variante": 1, "cantidad": 1}], pagos={"EFECTIVO": 67.5})
+
+    def test_reporte_de_movimientos_dice_quien_hizo_cada_cosa(self):
+        caja2 = sv.cajas(self.conn, self.t)[1]["id"]
+        id_t = sv.abrir_turno(self.conn, self.t, self.vend, 80.0, id_caja=caja2)
+        sv.registrar_egreso(self.conn, id_t, "Bolsas", 12.0, id_usuario=self.vend)
+        sv.cerrar_turno(self.conn, id_t, sv.desglosar_efectivo(60.0), "Faltan S/ 8", id_usuario=self.jefe)
+        movs = [m for m in rp.movimientos(self.conn, id_caja=caja2)]
+        tipos = {m["tipo"]: m for m in movs}
+        self.assertEqual(set(tipos), {"APERTURA", "EGRESO", "CIERRE"})
+        self.assertEqual(tipos["APERTURA"]["registro"], "Gerente Prueba")
+        self.assertEqual(tipos["APERTURA"]["responsable"], "Vendedora Prueba")
+        self.assertEqual(tipos["EGRESO"]["registro"], "Vendedora Prueba")
+        self.assertIn("FALTANTE", tipos["CIERRE"]["detalle"])
+        self.assertEqual(self.conn.execute("SELECT id_cerrado_por FROM turno_caja WHERE id = ?", (id_t,)).fetchone()[0],
+                         self.jefe)
+        for f in ("pdf", "xlsx"):
+            nombre, datos = rp.generar(self.conn, "movimientos", f, {"id_caja": caja2}, "Gerente Prueba")
+            self.assertTrue(datos[:4] in (b"%PDF", b"PK\x03\x04"), nombre)
+        # el reporte del turno indica quién abrió y quién cerró
+        d = rp.detalle_turno(self.conn, id_t)
+        self.assertEqual((d["turno"]["abierto_por"], d["turno"]["cerrado_por"]), ("Gerente Prueba", "Gerente Prueba"))
+
+    def test_base_antigua_se_actualiza_sola(self):
+        """Una base creada antes de las cajas (sin columnas nuevas) se migra al abrirla."""
+        ruta = self.dir / "antigua.db"
+        c = sqlite3.connect(ruta)
+        c.executescript("""CREATE TABLE turno_caja (id INTEGER PRIMARY KEY, id_tienda INTEGER NOT NULL,
+            id_usuario INTEGER NOT NULL, fecha_apertura TEXT NOT NULL, monto_apertura REAL NOT NULL,
+            fecha_cierre TEXT, efectivo_teorico REAL, efectivo_contado REAL, diferencia REAL, justificacion TEXT,
+            estado TEXT NOT NULL DEFAULT 'ABIERTO');
+            CREATE UNIQUE INDEX ux_turno_abierto ON turno_caja(id_tienda) WHERE estado = 'ABIERTO';
+            CREATE TABLE movimiento_caja (id INTEGER PRIMARY KEY, id_turno INTEGER NOT NULL, fecha TEXT NOT NULL,
+            tipo TEXT NOT NULL, forma_pago TEXT NOT NULL DEFAULT 'EFECTIVO', concepto TEXT NOT NULL,
+            monto REAL NOT NULL, id_venta INTEGER);""")
+        c.close()
+        nueva = db.inicializar(ruta)
+        try:
+            cols = {f[1] for f in nueva.execute("PRAGMA table_info(turno_caja)")}
+            self.assertTrue({"id_caja", "id_abierto_por", "id_cerrado_por"} <= cols)
+            self.assertIsNone(nueva.execute("SELECT 1 FROM sqlite_master WHERE name = 'ux_turno_abierto'").fetchone())
+        finally:
+            nueva.close()
+
+
 class TestPortalGestion(BaseWeb):
     def setUp(self):
         super().setUp()
@@ -245,7 +351,43 @@ class TestPortalGestion(BaseWeb):
         self.assertEqual(self.llamar("/api/personal/personal", token=cajera)[0], 403)
         st, d, _ = self.llamar("/api/personal/opciones", token=cajera)
         self.assertEqual(d["alcance"], "propio")
-        self.assertEqual({r["tipo"] for r in d["reportes"]}, {"turno", "ventas"})
+        self.assertEqual({r["tipo"] for r in d["reportes"]}, {"turno", "ventas", "movimientos"})
+
+    def test_cajas_desde_el_portal(self):
+        g = self.entrar("gerente", "Real#Prueba26")
+        cajera = self.entrar("cajera.web", self.cajera["codigo"])
+        prueba = self.entrar("gerente", "gerente123")
+        st, d, _ = self.llamar("/api/personal/caja/cajas", token=g)
+        self.assertEqual(st, 200, d)
+        self.assertEqual(len(d["cajas"]), len(config.CAJAS["PUN"]))
+        libre = next(c for c in d["cajas"] if not c["abierta"])
+        id_cajera = next(r["id"] for r in d["responsables"] if r["username"] == "cajera.web")
+        # la cuenta de prueba no abre; la cajera no abre a nombre de otra persona
+        self.assertEqual(self.llamar("/api/personal/caja/abrir", {"id_caja": libre["id"], "id_responsable": id_cajera,
+                                                                  "monto": 50}, prueba)[0], 403)
+        st, r, _ = self.llamar("/api/personal/caja/abrir", {"id_caja": libre["id"], "id_responsable": self.u,
+                                                            "monto": 50}, cajera)
+        self.assertEqual(st, 422, r)
+        # el gerente se la abre a la cajera
+        st, r, _ = self.llamar("/api/personal/caja/abrir", {"id_caja": libre["id"], "id_responsable": id_cajera,
+                                                            "monto": 50}, g)
+        self.assertEqual(st, 200, r)
+        id_t = r["id_turno"]
+        st, d, _ = self.llamar("/api/personal/caja/cajas", token=cajera)
+        self.assertEqual([c["id"] for c in d["cajas"] if c["abierta"]], [libre["id"]], "la cajera solo ve su caja abierta")
+        self.assertEqual(self.llamar(f"/api/personal/caja/turnos/{self.turno}/egreso",
+                                     {"concepto": "Taxi", "monto": 5}, cajera)[0], 403, "no opera la caja ajena")
+        st, r, _ = self.llamar(f"/api/personal/caja/turnos/{id_t}/egreso", {"concepto": "Bolsas", "monto": 10}, cajera)
+        self.assertEqual(st, 200, r)
+        st, r, _ = self.llamar(f"/api/personal/caja/turnos/{id_t}/cerrar",
+                               {"conteo": {"20": 2}, "justificacion": ""}, cajera)
+        self.assertEqual(st, 200, r)
+        st, d, _ = self.llamar("/api/personal/caja/movimientos", token=g)
+        mios = [m for m in d["movimientos"] if m["turno"] == id_t]
+        self.assertEqual([(m["tipo"], m["registro"]) for m in mios],
+                         [("APERTURA", "Gerente Real"), ("EGRESO", "Cajera Web Prueba"), ("CIERRE", "Cajera Web Prueba")])
+        st, datos, _ = self.llamar("/api/personal/reportes/movimientos.pdf", token=cajera)
+        self.assertTrue(datos.startswith(b"%PDF"))
 
     def test_reportes_descarga_y_permisos(self):
         g = self.entrar("gerente", "Real#Prueba26")

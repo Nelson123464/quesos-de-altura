@@ -38,6 +38,7 @@ class BaseWeb(BaseTemporal):
         self.cajera = sv.crear_personal(self.conn, "cajera.web", "Cajera Web Prueba", "CAJERO", "PUN")
         self.srv = crear_servidor(0)
         self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        assert self.srv.server_address[1] != config.WEB["puerto"], "las pruebas nunca usan el puerto del servidor real"
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
     def tearDown(self):
