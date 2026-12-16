@@ -214,14 +214,14 @@ ROLES_CON_CODIGO = ("ENCARGADO", "CAJERO", "VENDEDOR", "CONTADOR", "ADMINISTRADO
 # Qué módulos ve cada rol (navegación adaptada al rol, según el documento de especificación)
 PERMISOS = {
     "GERENTE": ["Gestión", "Dashboard", "POS", "Pedidos web", "Inventario", "Compras", "Clientes", "Caja", "Comprobantes",
-                "Comisiones", "Personal", "Automatización Excel", "Reportes", "Bitácora"],
+                "Comisiones", "Personal", "Automatización Excel", "Reportes", "Analítica", "Bitácora"],
     "ADMINISTRADOR": ["Dashboard", "POS", "Pedidos web", "Inventario", "Compras", "Clientes", "Caja",
-                      "Comprobantes", "Comisiones", "Automatización Excel", "Reportes", "Bitácora"],
+                      "Comprobantes", "Comisiones", "Automatización Excel", "Reportes", "Analítica", "Bitácora"],
     "ENCARGADO": ["Dashboard", "POS", "Pedidos web", "Inventario", "Clientes", "Caja", "Comprobantes", "Comisiones",
                   "Reportes"],
     "CAJERO": ["POS", "Pedidos web", "Caja", "Clientes", "Comprobantes", "Comisiones", "Reportes"],
     "VENDEDOR": ["POS", "Clientes", "Comisiones"],
-    "CONTADOR": ["Dashboard", "Comprobantes", "Compras", "Automatización Excel", "Reportes"],
+    "CONTADOR": ["Dashboard", "Comprobantes", "Compras", "Automatización Excel", "Reportes", "Analítica"],
 }
 # Cuenta de prueba (usuario «gerente» con la clave de demostración): solo puede MIRAR.
 # No registra, modifica ni elimina datos (la conexión se abre en solo lectura) y no genera reportes.
@@ -231,7 +231,8 @@ CLAVE_PRUEBA = "gerente123"                 # cuenta de prueba (usuario «gerent
 CLAVE_GERENTE_VARIABLE = "QA_CLAVE_GERENTE"
 CLAVE_GERENTE_ARCHIVO = DATA_DIR / "clave_gerente.txt"
 SEMILLA_CODIGOS = 20601847352                # semilla de los códigos de acceso de la demostración (RUC)
-PERMISOS_PRUEBA =["Dashboard", "POS", "Inventario", "Compras", "Clientes", "Caja", "Comprobantes", "Comisiones"]
+PERMISOS_PRUEBA =["Dashboard", "POS", "Inventario", "Compras", "Clientes", "Caja", "Comprobantes", "Comisiones",
+                  "Analítica"]
 
 # ---------------------------------------------------------------------------
 # Datos semilla: fecha final fija para que toda la clase obtenga las mismas cifras.

@@ -5,3 +5,4 @@ matplotlib>=3.7
 Pillow>=10.1
 reportlab>=4.0
 pypdfium2>=4.0
+scikit-learn>=1.4

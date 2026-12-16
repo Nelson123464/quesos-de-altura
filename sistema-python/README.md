@@ -30,7 +30,7 @@ Doble clic en **`INICIAR_PANEL.bat`** (carpeta `PYTHON APLICADO`) o:
 ```bash
 pip install -r requirements.txt
 python database.py --reset              # crea data/quesos_altura.db (ene–nov 2026, semilla 2026)
-python -m unittest discover -s tests -v # 61 pruebas
+python -m unittest discover -s tests -v # 75 pruebas
 python main.py                          # abre el sistema (inicio de sesión por rol)
 python panel_control.py                 # panel técnico del gerente (base de datos, pruebas, lotes)
 ```
@@ -155,6 +155,26 @@ python excel_automation.py maestro                                       # libro
 python panel_control.py --todo                                           # todo lo anterior (pide la clave del gerente)
 ```
 
+## Analítica predictiva: Machine Learning y redes neuronales (Semana 16)
+
+Menú **Analítica predictiva (ML)** (gerente, administrador y contador; la cuenta de prueba solo mira). Los modelos
+**solo leen** la base (conexión en modo solo lectura) y se entrenan en un hilo aparte para que la ventana no se congele.
+
+| Escenario | Pregunta de negocio | Modelos | Resultado con la base de demostración |
+|---|---|---|---|
+| Auditoría | ¿Qué registra cada módulo y sirve para entrenar? | — | Ventas, producción y clientes APTOS; pedidos web aún sin historia |
+| 1. Kilos y leche | ¿Cuántos kg venderá cada local y canal, y cuánta leche acopiar? | Línea base (media 28 días), Ridge, bosque aleatorio, red neuronal 16-8 | Ridge 19 % mejor que la línea base; ferias 59 % mejor (aprende el calendario) |
+| 2. Segmentos | ¿Qué tipos de cliente hay, sin decírselo al modelo? | k-means (k = 3) | 50 de 50 clientes en su segmento (índice de Rand 1.0) |
+| 3. Recompra | ¿Quién comprará en los próximos 30 días? | Regla RFM, regresión logística, red neuronal | AUC 0.76; lista de campaña y ROI con supuestos editables |
+
+```bash
+python ml_quesos.py auditar | demanda | segmentos | recompra | todo   # «todo» genera reportes/QuesosAltura_ML_Semana16.xlsx
+```
+
+Reglas: partición **temporal** (se entrena con ene–jul y se evalúa con ago–nov), variables solo con información
+anterior, comparación obligatoria con una línea base y semilla fija 2026. Los pedidos de empresas son grandes y casi
+al azar: ahí ningún modelo baja mucho el error, y el sistema lo dice. Diciembre no tiene historia (11 meses de datos).
+
 ## Estructura
 
 | Archivo | Responsabilidad |
@@ -173,7 +193,9 @@ python panel_control.py --todo                                           # todo 
 | `reportes.py` | Reportes de gestión en PDF (reportlab) y Excel: turno, cajeros, ventas, cierre, inventario, bitácora |
 | `envios.py` | Correo con adjuntos (SMTP, clave cifrada, borrador .eml de respaldo) y copia verificada a USB |
 | `web/portal/` | Portal de clientes y personal (HTML, CSS y JavaScript sin dependencias; `gestion.js` = funciones del panel) |
-| `tests/` | 61 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB y permisos del portal) |
+| `ml_quesos.py` / `ml_excel.py` | Machine Learning (Semana 16): auditoría de datos, kilos y leche, segmentos k-means, recompra y libro Excel con fórmulas |
+| `ui/tema.py` | Identidad visual del panel: tema «quesos» con los colores del logo, logo en la cabecera y en el inicio de sesión |
+| `tests/` | 75 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB, permisos del portal y ML) |
 
 Carpetas de trabajo: `entrada/`, `procesados/`, `errores/` (rechazos con motivo), `reportes/`, `comprobantes/`, `logs/`.
 
