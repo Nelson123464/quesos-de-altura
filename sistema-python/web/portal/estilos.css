@@ -111,3 +111,27 @@ tr:nth-child(even) td { background: #fbfaf6; }
 label.check { display: flex; gap: 6px; align-items: center; font-weight: 500; }
 .ok { color: var(--verde); } .mal { color: var(--rojo); } .aviso-texto { color: var(--ambar); }
 tr.fila-alerta td { background: #fdebee !important; }
+
+/* Caja: cajas del local como botones, pestañas y arqueo */
+.pestanas { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 16px; border-bottom: 2px solid var(--linea); }
+.pestana { background: none; border: 0; padding: 9px 16px; font: inherit; font-weight: 600; color: var(--gris); cursor: pointer;
+  border-bottom: 3px solid transparent; margin-bottom: -2px; }
+.pestana.activa { color: var(--azul); border-bottom-color: var(--dorado); }
+.cajas { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.caja-boton { text-align: left; font: inherit; cursor: pointer; border-radius: 12px; padding: 14px 16px; background: #fff;
+  border: 2px solid var(--linea); display: flex; flex-direction: column; gap: 3px; transition: transform .08s, box-shadow .12s; }
+.caja-boton:hover { transform: translateY(-1px); box-shadow: var(--sombra); }
+.caja-boton strong { color: var(--azul); font-size: 1.05rem; }
+.caja-boton small { color: var(--gris); }
+.caja-boton .caja-estado { font-weight: 700; font-size: .85rem; letter-spacing: .04em; }
+.caja-boton.abierta .caja-estado { color: var(--verde); }
+.caja-boton.cerrada .caja-estado { color: var(--gris); }
+.caja-boton.elegida { border-color: var(--azul); box-shadow: 0 0 0 3px rgba(27, 42, 74, .15); }
+.caja-boton.abierta.elegida { border-color: var(--verde); box-shadow: 0 0 0 3px rgba(21, 128, 61, .18); }
+.estado-caja { font-weight: 600; color: var(--verde); margin: 4px 0 14px; }
+.form-caja { display: grid; gap: 10px; }
+.form-caja label { display: grid; gap: 4px; font-size: .85rem; font-weight: 600; color: var(--gris); }
+.form-caja input, .form-caja select { font: inherit; padding: 8px 10px; border: 1px solid var(--linea); border-radius: 8px; }
+.arqueo { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.arqueo label { font-weight: 500; }
+tr.fila-mal td { background: #fdebee; }

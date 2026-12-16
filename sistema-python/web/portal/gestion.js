@@ -190,23 +190,143 @@ async function vistaCajaPersonal() {
   const o = await opcionesPersonal(); const v = valoresFiltro(o);
   const h = leerHash();
   if (h.get("turno")) return vistaTurno(Number(h.get("turno")));
-  const q = new URLSearchParams(Object.entries({ desde: v.desde, hasta: v.hasta, id_usuario: v.id_usuario }).filter(([, x]) => x));
+  if (!h.get("hasta")) v.hasta = hoyISO();          // en caja interesa hasta hoy (incluye las cajas abiertas)
+  const pesta = h.get("ver") || "cajas";
+  const local = h.get("id_tienda") || "";
+  const d = await api("/api/personal/caja/cajas" + (local ? "?id_tienda=" + local : ""));
+  const elegida = d.cajas.find((c) => String(c.id) === h.get("caja"))
+    || d.cajas.find((c) => c.id_responsable === estado.perfil?.id_usuario) || d.cajas.find((c) => c.abierta) || d.cajas[0];
+  const pestanas = [["cajas", "Cajas del local"], ["historial", "Historial de turnos"], ["movimientos", "Movimientos de caja"]];
+  const cab = `<section class="intro"><h1>Caja y arqueo</h1><p>Cada local tiene varias cajas. Cada caja se abre a nombre de un
+      cajero responsable y queda registrado quién la abrió, quién registró cada egreso y quién la cerró. ${textoAlcance(o)}</p></section>
+    ${o.locales.length > 1 ? `<form class="filtros" id="fLocal"><label>Local<select name="id_tienda">
+      ${o.locales.map((l) => `<option value="${l.id}" ${l.id === d.id_tienda ? "selected" : ""}>${esc(l.nombre)}</option>`).join("")}
+      </select></label></form>` : ""}
+    <nav class="pestanas">${pestanas.map(([k, n]) => `<button class="pestana ${k === pesta ? "activa" : ""}" data-ver="${k}">${n}</button>`).join("")}</nav>`;
+  let cuerpo = "";
+  if (pesta === "cajas") cuerpo = htmlCajas(d, elegida);
+  else if (pesta === "historial") cuerpo = await htmlHistorial(o, v, d);
+  else cuerpo = await htmlMovimientos(o, v, d);
+  $vista.innerHTML = cab + cuerpo;
+  $vista.querySelectorAll("[data-ver]").forEach((b) => b.addEventListener("click", () =>
+    irCon({ ver: b.dataset.ver, id_tienda: local, caja: elegida?.id })));
+  document.getElementById("fLocal")?.addEventListener("change", (e) => irCon({ ver: pesta, id_tienda: e.target.value }));
+  $vista.querySelectorAll("[data-caja]").forEach((b) => b.addEventListener("click", () =>
+    irCon({ ver: "cajas", id_tienda: local, caja: b.dataset.caja })));
+  if (pesta === "cajas" && elegida) activarCaja(d, elegida);
+  if (pesta !== "cajas") activarFiltros();
+}
+
+function htmlCajas(d, c) {
+  if (!c) return `<p class="vacio">Este local no tiene cajas registradas.</p>`;
+  const tarjetas = `<div class="cajas">${d.cajas.map((k) => `<button type="button" data-caja="${k.id}"
+      class="caja-boton ${k.abierta ? "abierta" : "cerrada"} ${k.id === c.id ? "elegida" : ""}">
+      <strong>${esc(k.nombre)}</strong>
+      <span class="caja-estado">${k.abierta ? "● ABIERTA" : "○ CERRADA"}</span>
+      <small>${k.abierta ? `${esc(k.responsable)} · desde ${esc(k.fecha_apertura.slice(11, 16))}<br>${k.n_ventas} venta(s) · efectivo ${soles(k.efectivo_teorico)}`
+        : "Clic para abrirla a nombre de un cajero"}</small></button>`).join("")}</div>`;
+  if (!c.abierta) {
+    const libres = d.responsables;
+    return tarjetas + `<section class="tarjeta"><h3>Abrir ${esc(c.nombre)}</h3>
+      ${d.puede_operar ? `<form id="fAbrir" class="form-caja">
+        <label>Cajero(a) responsable<select name="id_responsable" ${d.supervisa ? "" : "disabled"}>
+          ${libres.map((r) => `<option value="${r.id}" ${r.caja_abierta ? "disabled" : ""}>${esc(r.nombre)} · ${esc(r.rol.toLowerCase())} (${esc(r.username)})${r.caja_abierta ? " — ya tiene " + esc(r.caja_abierta) : ""}</option>`).join("")}
+        </select></label>
+        <label>Fondo inicial (S/)<input name="monto" type="number" min="0" step="0.10" value="200.00"></label>
+        <button class="boton exito" type="submit">Abrir ${esc(c.nombre)}</button>
+        <p class="vacio">${d.supervisa ? "Usted abre la caja a nombre de la persona elegida y queda registrado que la abrió."
+          : "La caja quedará a su nombre."}</p></form>`
+        : `<p class="vacio">Su cargo solo consulta las cajas.</p>`}</section>`;
+  }
+  return tarjetas + `<p class="estado-caja ok">● ${esc(c.nombre)} ABIERTA · turno N.° ${c.id_turno} · responsable
+      <strong>${esc(c.responsable)}</strong> (${esc(c.usuario)}) · abierta por ${esc(c.abierto_por)} el ${esc(fecha(c.fecha_apertura))}</p>
+    <div class="rejilla dos">
+      <section class="tarjeta"><h3>Egreso de efectivo</h3>
+        <form id="fEgreso" class="form-caja"><label>Concepto<input name="concepto" value="Movilidad" required></label>
+          <label>Monto (S/)<input name="monto" type="number" min="0.10" step="0.10" required></label>
+          <button class="boton dorado" type="submit" ${d.puede_operar ? "" : "disabled"}>Registrar egreso</button></form>
+        <p><a class="boton chico claro" href="#/personal/caja?turno=${c.id_turno}">Ver reporte parcial del turno</a></p></section>
+      <section class="tarjeta"><h3>Arqueo y cierre</h3>
+        <form id="fCierre" class="form-caja">
+          <div class="arqueo">${d.denominaciones.map((x) => `<label>${x >= 10 ? "Billete" : "Moneda"} ${soles(x)}
+            <input type="number" min="0" step="1" value="0" data-den="${x}"></label>`).join("")}</div>
+          <p>Saldo teórico: <strong>${soles(c.efectivo_teorico)}</strong> · Contado: <strong id="tContado">S/ 0.00</strong>
+            · <strong id="tDif"></strong></p>
+          <label>Justificación (obligatoria si hay diferencia)<input name="justificacion"></label>
+          <button class="boton peligro" type="submit" ${d.puede_operar ? "" : "disabled"}>Cerrar caja y registrar arqueo</button>
+        </form></section></div>`;
+}
+
+function activarCaja(d, c) {
+  document.getElementById("fAbrir")?.addEventListener("submit", async (e) => {
+    e.preventDefault(); const f = new FormData(e.target);
+    const sel = e.target.querySelector("select"); const nombre = sel.options[sel.selectedIndex]?.text || "";
+    const id_resp = sel.value;
+    if (!id_resp) return aviso("Elija al cajero responsable.", true);
+    if (!confirm(`¿Abrir ${c.nombre} a nombre de ${nombre.split(" · ")[0]} con ${soles(f.get("monto"))}?`)) return;
+    try { await post("/api/personal/caja/abrir", { id_caja: c.id, id_tienda: d.id_tienda, id_responsable: id_resp,
+                                                   monto: Number(f.get("monto")) });
+      aviso(`${c.nombre} abierta.`); vistaCajaPersonal(); } catch (err) { aviso(err.message, true); }
+  });
+  document.getElementById("fEgreso")?.addEventListener("submit", async (e) => {
+    e.preventDefault(); const f = new FormData(e.target);
+    try { await post(`/api/personal/caja/turnos/${c.id_turno}/egreso`, { concepto: f.get("concepto"), monto: Number(f.get("monto")) });
+      aviso("Egreso registrado."); vistaCajaPersonal(); } catch (err) { aviso(err.message, true); }
+  });
+  const form = document.getElementById("fCierre");
+  if (!form) return;
+  const conteo = () => Object.fromEntries([...form.querySelectorAll("[data-den]")].map((i) => [i.dataset.den, Number(i.value || 0)]));
+  const recalcular = () => {
+    const total = Object.entries(conteo()).reduce((s, [k, n]) => s + Number(k) * n, 0);
+    const dif = Math.round((total - c.efectivo_teorico) * 100) / 100;
+    document.getElementById("tContado").textContent = soles(total);
+    const t = document.getElementById("tDif");
+    t.textContent = `Diferencia ${soles(dif)} ${Math.abs(dif) < 0.005 ? "CUADRA" : dif < 0 ? "FALTANTE" : "SOBRANTE"}`;
+    t.className = Math.abs(dif) < 0.005 ? "ok" : dif < 0 ? "mal" : "aviso-texto";
+  };
+  form.addEventListener("input", recalcular); recalcular();
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!confirm(`¿Cerrar ${c.nombre} (responsable: ${c.responsable}) con el arqueo ingresado?`)) return;
+    try { await post(`/api/personal/caja/turnos/${c.id_turno}/cerrar`, { conteo: conteo(),
+                                                                        justificacion: new FormData(form).get("justificacion") });
+      aviso("Caja cerrada. Se abre su reporte de cierre."); location.hash = `#/personal/caja?turno=${c.id_turno}`;
+    } catch (err) { aviso(err.message, true); }
+  });
+}
+
+async function htmlHistorial(o, v, d) {
+  const q = new URLSearchParams(Object.entries({ desde: v.desde, hasta: v.hasta, id_usuario: v.id_usuario,
+                                                 id_tienda: d.id_tienda }).filter(([, x]) => x));
   const { turnos } = await api("/api/personal/caja/turnos?" + q);
-  $vista.innerHTML = `<section class="intro"><h1>Caja: turnos y arqueos</h1><p>Quién abrió y cerró cada caja, cuánto vendió y
-      si el arqueo cuadró. Abra un turno para ver y entregar su reporte de cierre. ${textoAlcance(o)}</p></section>
-    ${formularioFiltros(o, v, { texto: false })}
-    <div class="tabla"><table><thead><tr><th>Turno</th><th>Cajero(a)</th><th>Local</th><th>Apertura</th><th>Cierre</th>
-      <th>Ventas</th><th>Total</th><th>Teórico</th><th>Contado</th><th>Diferencia</th><th></th></tr></thead><tbody>
+  return `${formularioFiltros(o, v, { texto: false })}
+    <div class="tabla"><table><thead><tr><th>Turno</th><th>Caja</th><th>Responsable</th><th>Abrió</th><th>Apertura</th>
+      <th>Cerró</th><th>Cierre</th><th>Ventas</th><th>Total</th><th>Contado</th><th>Diferencia</th><th></th></tr></thead><tbody>
       ${turnos.map((t) => { const dif = t.estado === "CERRADO" ? Number(t.diferencia) : null;
-        return `<tr><td><strong>N.° ${t.id}</strong></td><td>${esc(t.cajero)}</td><td>${esc(t.local)}</td>
-        <td>${esc(fecha(t.fecha_apertura))}</td><td>${t.fecha_cierre ? esc(fecha(t.fecha_cierre)) : '<span class="estado PENDIENTE">ABIERTO</span>'}</td>
-        <td>${t.n_ventas}</td><td>${soles(t.total_ventas)}</td><td>${soles(t.efectivo_teorico)}</td>
-        <td>${dif === null ? "—" : soles(t.efectivo_contado)}</td>
+        return `<tr><td><strong>N.° ${t.id}</strong></td><td>${esc(t.caja)}</td><td>${esc(t.cajero)}</td>
+        <td>${esc(t.abierto_por || t.cajero)}</td><td>${esc(fecha(t.fecha_apertura))}</td><td>${esc(t.cerrado_por || "—")}</td>
+        <td>${t.fecha_cierre ? esc(fecha(t.fecha_cierre)) : '<span class="estado PENDIENTE">ABIERTO</span>'}</td>
+        <td>${t.n_ventas}</td><td>${soles(t.total_ventas)}</td><td>${dif === null ? "—" : soles(t.efectivo_contado)}</td>
         <td>${dif === null ? "—" : `<span class="${Math.abs(dif) < 0.005 ? "ok" : dif < 0 ? "mal" : "aviso-texto"}">${soles(dif)}</span>`}</td>
         <td><a class="boton chico claro" href="#/personal/caja?turno=${t.id}">Ver reporte</a></td></tr>`; }).join("")
-        || `<tr><td colspan="11" class="vacio">Sin turnos en el periodo.</td></tr>`}
+        || `<tr><td colspan="12" class="vacio">Sin turnos en el periodo.</td></tr>`}
     </tbody></table></div>`;
-  activarFiltros();
+}
+
+async function htmlMovimientos(o, v, d) {
+  const params = { desde: v.desde, hasta: v.hasta, id_usuario: v.id_usuario, id_tienda: d.id_tienda };
+  const q = new URLSearchParams(Object.entries(params).filter(([, x]) => x));
+  const { movimientos } = await api("/api/personal/caja/movimientos?" + q);
+  return `${formularioFiltros(o, v, { texto: false })}
+    ${barraEntrega("movimientos", params)}
+    <p class="vacio">Responsable = a nombre de quién estaba la caja. Registró = quién hizo el movimiento. Las ventas se resumen en el cierre.</p>
+    <div class="tabla"><table><thead><tr><th>Fecha</th><th>Caja</th><th>Turno</th><th>Movimiento</th><th>Detalle</th>
+      <th>Responsable</th><th>Registró</th><th>Monto</th></tr></thead><tbody>
+      ${movimientos.slice().reverse().map((m) => `<tr class="${m.detalle.includes("FALTANTE") ? "fila-mal" : ""}">
+        <td>${esc(fecha(m.fecha))}</td><td>${esc(m.caja)}</td><td>${m.turno}</td><td>${esc(m.tipo_txt)}</td><td>${esc(m.detalle)}</td>
+        <td>${esc(m.responsable)}</td><td>${esc(m.registro)}</td><td>${soles(m.monto)}</td></tr>`).join("")
+        || `<tr><td colspan="8" class="vacio">Sin movimientos en el periodo.</td></tr>`}
+    </tbody></table></div>`;
 }
 
 async function vistaTurno(id) {
@@ -215,7 +335,8 @@ async function vistaTurno(id) {
   const dif = cerrado ? Number(t.diferencia) : null;
   $vista.innerHTML = `<p><a href="#/personal/caja">← Volver a turnos</a></p>
     <section class="intro"><span class="eyebrow">${esc(t.local)}</span><h1>Turno de caja N.° ${t.id}</h1>
-      <p><strong>Cajero(a):</strong> ${esc(t.cajero)} (${esc(t.usuario)}) · ${esc(t.cargo)} · Apertura ${esc(fecha(t.fecha_apertura))}
+      <p><strong>${esc(t.caja)}</strong> · <strong>Responsable:</strong> ${esc(t.cajero)} (${esc(t.usuario)}) · ${esc(t.cargo)}
+      · abrió ${esc(t.abierto_por || t.cajero)}${t.cerrado_por ? " · cerró " + esc(t.cerrado_por) : ""} · Apertura ${esc(fecha(t.fecha_apertura))}
       · ${cerrado ? "Cierre " + esc(fecha(t.fecha_cierre)) : "<strong>Turno abierto</strong> (reporte parcial)"}</p></section>
     <div class="rejilla kpi">
       <div class="kpi-caja"><span>Ventas emitidas</span><strong>${d.n_ventas}</strong><small>${d.n_anuladas} anuladas</small></div>
@@ -344,7 +465,7 @@ async function vistaReportesPersonal() {
     <div class="rejilla dos">${o.reportes.map((r) => `<section class="tarjeta"><h3>${esc(r.nombre)}</h3>
       <p class="vacio">${{ turno: "Elija el turno en «Caja» y use «Ver reporte».", cajeros: "Periodo actual: " + v.desde + " a " + v.hasta,
         ventas: "Periodo actual: " + v.desde + " a " + v.hasta, cierre: "Mes más reciente con ventas.",
-        inventario: "Stock al momento.", bitacora: "Periodo actual: " + v.desde + " a " + v.hasta }[r.tipo]}</p>
+        inventario: "Stock al momento.", movimientos: "Aperturas, egresos y cierres con quién los hizo · " + v.desde + " a " + v.hasta, bitacora: "Periodo actual: " + v.desde + " a " + v.hasta }[r.tipo]}</p>
       ${r.tipo === "turno" ? `<a class="boton chico" href="#/personal/caja">Ir a turnos de caja</a>`
         : barraEntrega(r.tipo, r.tipo === "cierre" ? { periodo: (o.ultima_fecha || "").slice(0, 7) }
           : { desde: v.desde, hasta: v.hasta })}</section>`).join("")}</div>
