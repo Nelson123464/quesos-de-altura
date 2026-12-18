@@ -67,7 +67,7 @@ class VistaInventario(ttk.Frame):
             FROM variante v JOIN producto p ON p.id = v.id_producto JOIN categoria c ON c.id = p.id_categoria
             LEFT JOIN stock s ON s.id_variante = v.id LEFT JOIN tienda t ON t.id = s.id_tienda
             WHERE v.activo = 1 AND (v.sku LIKE ? OR p.nombre LIKE ? OR v.variedad LIKE ?)
-            GROUP BY v.id ORDER BY c.linea = 'Insumos', v.sku""", self.conn, params=(t, t, t))
+            GROUP BY v.id, p.nombre, c.linea ORDER BY c.linea = 'Insumos', v.sku""", self.conn, params=(t, t, t))
         df["margen"] = ((df["precio_venta"] / 1.18 - df["costo_promedio"]) / (df["precio_venta"] / 1.18) * 100).round(1)
         insumo = df["linea"] == config.LINEA_INSUMOS
         df["margen_txt"] = df["margen"].astype(str) + "%"

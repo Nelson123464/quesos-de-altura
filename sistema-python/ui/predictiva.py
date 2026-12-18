@@ -88,11 +88,9 @@ class Desplazable(ttk.Frame):
 
 
 def _ruta_bd(conn) -> str:
-    """Archivo de la base que usa la sesión (el hilo abre su propia conexión de solo lectura a ese archivo)."""
-    for fila in conn.execute("PRAGMA database_list"):
-        if fila[1] == "main" and fila[2]:
-            return fila[2]
-    return str(config.DB_PATH)
+    """Base que usa la sesión (archivo o nube): el hilo abre su propia conexión de solo lectura a esa base."""
+    import database
+    return database.origen(conn)
 
 
 def _rotulo(padre, texto):
@@ -177,8 +175,8 @@ class VistaPredictiva(ttk.Frame):
 
         def trabajo():                                   # corre en un hilo: NO toca la interfaz
             try:
-                conn = sqlite3.connect(f"file:{ruta_bd}?mode=ro", uri=True)   # conexión propia y de SOLO LECTURA
-                conn.row_factory = sqlite3.Row
+                import database
+                conn = database.conectar_lectura(ruta_bd)                    # conexión propia y de SOLO LECTURA
                 r = ml.ejecutar_todo(conn)
                 conn.close()
                 cola.put(("ok", r))

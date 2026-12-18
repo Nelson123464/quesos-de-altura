@@ -244,7 +244,7 @@ class AppQuesosAltura:
                    else "ninguna a su nombre")
         self.barra_estado.config(text=f"  Módulo: {ETIQUETAS_MENU[clave]}  ·  Cajas abiertas en el local: {n_abiertas}"
                                       f" · {mi_caja}  ·  "
-                                      f"BD: {config.DB_PATH.name}  ·  F11 pantalla completa")
+                                      f"BD: {config.descripcion_base()}  ·  F11 pantalla completa")
 
     def _error_no_controlado(self, tipo, valor, tb_):
         """Cualquier intento de escritura en modo prueba termina aquí con un mensaje claro (no un traceback)."""

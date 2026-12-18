@@ -49,7 +49,7 @@ class VistaClientes(ttk.Frame):
     def refrescar(self):
         t = f"%{self.filtro.get().strip()}%"
         df = pd.read_sql("""SELECT c.id, c.nro_doc, c.tipo_doc, c.nombre, c.telefono, c.segmento, c.ciudad, c.canal,
-                            COUNT(v.id) n, SUM(v.total) m,
+                            COUNT(v.id) n, COALESCE(SUM(v.total), 0) m,
                             MAX(v.fecha) u FROM cliente c LEFT JOIN venta v ON v.id_cliente = c.id AND v.estado='EMITIDA'
                             WHERE c.tipo_doc <> '-' AND (c.nombre LIKE ? OR c.nro_doc LIKE ? OR c.segmento LIKE ?
                                                          OR c.ciudad LIKE ?)
