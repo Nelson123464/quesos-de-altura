@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import config  # noqa: E402
 import ml_quesos as ml  # noqa: E402
 import semilla  # noqa: E402
 
@@ -30,6 +31,7 @@ class TestML(unittest.TestCase):
         cls.conn = sqlite3.connect(f"file:{ruta}?mode=ro", uri=True)
         cls.conn.row_factory = sqlite3.Row
         ml.CARPETA_FIGURAS = cls.dir / "graficos"
+        cls.reportes_antes, config.REPORTES_DIR = config.REPORTES_DIR, cls.dir / "reportes"
         cls.panel = ml.dataset_demanda(cls.conn)
         cls.dem = ml.entrenar_demanda(cls.conn, graficos=False)
         cls.seg = ml.segmentar_clientes(cls.conn, graficos=False)
@@ -39,6 +41,7 @@ class TestML(unittest.TestCase):
     def tearDownClass(cls):
         cls.conn.close()
         ml.CARPETA_FIGURAS = None
+        config.REPORTES_DIR = cls.reportes_antes
         shutil.rmtree(cls.dir, ignore_errors=True)
 
     # ---------------------------------------------------------------- auditoría
@@ -66,7 +69,9 @@ class TestML(unittest.TestCase):
 
     def test_particion_temporal(self):
         dias = self.dem.predicciones["dia"]
-        self.assertTrue((dias >= ml.CORTE_DEMANDA).all())
+        corte = self.dem.metricas.attrs["corte"]
+        self.assertTrue((dias >= corte).all())
+        self.assertEqual(corte, ml.pd.Timestamp("2026-08-01"))         # demo ene–nov: se evalúa ago–nov
         self.assertEqual(self.dem.metricas.attrs["dias_prueba"], dias.nunique())
 
     def test_mejor_modelo_supera_linea_base(self):
@@ -116,7 +121,33 @@ class TestML(unittest.TestCase):
         self.assertEqual(v["margen_incremental"], 0)
         self.assertLess(v["beneficio_neto"], 0)                # sin efecto incremental, la campaña solo cuesta
 
+    def test_cortes_se_recalculan_con_datos_nuevos(self):
+        """Si llegan meses nuevos, la ventana de prueba se corre sola: no hay fechas fijas en el código."""
+        self.assertEqual(ml.corte_demanda(ml.pd.Timestamp("2027-03-15")), ml.pd.Timestamp("2026-12-01"))
+        self.assertEqual(self.rec["cortes_test"], ml.CORTES_PRUEBA_RECOMPRA)
+
+    def test_todas_las_variables_estan_descritas(self):
+        for v in ml.VARIABLES_DEMANDA + ml.VARIABLES_SEGMENTO + ml.VARIABLES_RECOMPRA:
+            self.assertIn(v, ml.DESCRIPCION_VARIABLES)
+
     # ---------------------------------------------------------------- integración
+    def test_informe_pdf_e_historial(self):
+        import ml_pdf
+        r = ml.ejecutar_todo(self.conn)                               # con gráficos (van a la carpeta temporal)
+        h1 = ml.registrar_corrida(r)
+        h2 = ml.registrar_corrida(r)                                  # la misma corrida no se duplica
+        self.assertEqual(len(h1), 1)
+        self.assertEqual(len(h2), 1)
+        self.assertEqual(h2[0]["variables_demanda"], len(ml.VARIABLES_DEMANDA))
+        ruta = ml_pdf.guardar_informe(r, h2, "Prueba", self.dir)
+        datos = ruta.read_bytes()
+        self.assertTrue(datos.startswith(b"%PDF"))
+        import pypdfium2 as pdfium
+        pdf = pdfium.PdfDocument(str(ruta))
+        texto = " ".join(pdf[i].get_textpage().get_text_range() for i in range(len(pdf)))
+        for frase in ("Resumen ejecutivo", "litros de leche", "Historial de entrenamientos", "Ojo:", "Variables que usa"):
+            self.assertIn(frase, texto)
+
     def test_libro_excel_con_formulas(self):
         import ml_excel
         from openpyxl import load_workbook
