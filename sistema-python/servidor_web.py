@@ -638,6 +638,10 @@ def main() -> None:
     a = p.parse_args()
     if os.environ.get("PORT"):          # en la nube: escuchar en todas las interfaces, en el puerto asignado
         a.red = True
+        if not config.DATABASE_URL:
+            # Sin base en la nube el portal abriría una base vacía y temporal (el servicio la borra al reiniciarse).
+            raise SystemExit("Falta la variable QUESOS_DB_URL con la dirección postgresql:// de la base: "
+                             "el portal no arranca sin ella.")
     s = crear_servidor(a.puerto, a.red)
     print(f"Servidor de Quesos de Altura en http://127.0.0.1:{a.puerto}/portal/  (Ctrl + C para detener)")
     if a.red:

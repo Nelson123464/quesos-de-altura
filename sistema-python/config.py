@@ -42,12 +42,29 @@ def _url_base_nube() -> str | None:
     Se lee, en este orden, de la variable de entorno QUESOS_DB_URL o del archivo data/base_nube.txt (una línea:
     postgresql://usuario:clave@servidor:5432/base). data/ no se sube a GitHub: la contraseña nunca queda en el código.
     """
-    url = os.environ.get("QUESOS_DB_URL", "").strip()
-    if not url:
+    url, fuente = os.environ.get("QUESOS_DB_URL", ""), "la variable QUESOS_DB_URL"
+    if not url.strip():
         archivo = DATA_DIR / "base_nube.txt"
-        if archivo.exists():
-            url = archivo.read_text(encoding="utf-8").strip()
+        url, fuente = (archivo.read_text(encoding="utf-8") if archivo.exists() else ""), "el archivo data/base_nube.txt"
+    url = _limpiar_url(url)
+    if url and not url.startswith(("postgres://", "postgresql://")):
+        # Nunca se muestra el valor (lleva la contraseña): solo cómo empieza.
+        raise SystemExit(f"La dirección de la base en la nube no es válida ({fuente} empieza con «{url[:4]}…»). "
+                         "Debe empezar exactamente con postgresql:// (cópiela de nuevo, sin comillas ni texto delante).")
     return url or None
+
+
+def _limpiar_url(texto: str) -> str:
+    """Acepta la dirección tal como suele copiarse: con comillas, con «psql» delante (como la muestra Neon) o con
+    «NOMBRE=» delante (como queda en un archivo .env)."""
+    url = texto.strip()
+    for _ in range(3):
+        if url.lower().startswith("psql "):
+            url = url[5:].strip()
+        if "=" in url.split("://")[0] and not url.startswith(("postgres://", "postgresql://")):
+            url = url.split("=", 1)[1].strip()          # QUESOS_DB_URL=… o DATABASE_URL=…
+        url = url.strip().strip("'\"").strip()
+    return url
 
 
 DATABASE_URL = _url_base_nube()
