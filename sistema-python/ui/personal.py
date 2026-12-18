@@ -45,19 +45,21 @@ class VistaPersonal(ttk.Frame):
         cuerpo.columnconfigure(0, weight=1)
         cuerpo.rowconfigure(0, weight=1)
 
-        izq = ttk.Frame(cuerpo)
+        izq = ttk.Frame(cuerpo, width=420)
         izq.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        izq.pack_propagate(False)        # la tabla se adapta al espacio: el formulario de la derecha nunca se corta
         self.tabla = Tabla(izq, [("ID", 40, "center"), ("Usuario", 140, "w"), ("Nombre", 200, "w"),
                                  ("Rol", 95, "w"), ("Local", 130, "w"), ("Código de acceso", 120, "center"),
                                  ("Estado", 80, "center")], alto=18)
-        self.tabla.pack(fill="both", expand=True)
+        # botones y aviso se empaquetan ANTES que la tabla (abajo): así siempre quedan visibles
+        self.lbl = ttk.Label(izq, foreground="#7A6F62")
+        self.lbl.pack(side="bottom", anchor="w")
         acciones = ttk.Frame(izq)
-        acciones.pack(fill="x", pady=6)
+        acciones.pack(side="bottom", fill="x", pady=6)
+        self.tabla.pack(fill="both", expand=True)
         boton(acciones, "Generar código nuevo", self.regenerar, "warning").pack(side="left")
         boton(acciones, "Activar / desactivar", self.cambiar_estado, "secondary").pack(side="left", padx=6)
-        boton(acciones, "Copiar código", self.copiar, "info-outline").pack(side="left")
-        self.lbl = ttk.Label(izq, foreground="#7A6F62")
-        self.lbl.pack(anchor="w")
+        boton(acciones, "Copiar código", self.copiar, "info").pack(side="left")
 
         der = ttk.Labelframe(cuerpo, text=" Nuevo encargado o cajero ", padding=10)
         der.grid(row=0, column=1, sticky="n")

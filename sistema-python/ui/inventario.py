@@ -37,12 +37,16 @@ class VistaInventario(ttk.Frame):
         self.solo_criticos = tk.BooleanVar()
         ttk.Checkbutton(barra, text="Solo stock crítico", variable=self.solo_criticos,
                         command=self.refrescar).pack(side="left", padx=8)
-        boton(barra, "Descargar plantilla", self.plantilla, "info-outline").pack(side="right")
-        boton(barra, "Importar Excel/CSV", self.importar, "info").pack(side="right", padx=4)
-        boton(barra, "Ajustar stock", self.ajustar, "warning").pack(side="right", padx=4)
-        boton(barra, "Transferir a ferias", self.transferir, "secondary").pack(side="right", padx=4)
-        boton(barra, "Registrar producción", self.producir, "success").pack(side="right", padx=4)
-        boton(barra, "Ver kardex", self.kardex, "primary").pack(side="right")
+        # acciones en su propia fila: con 6 botones en la misma línea que el filtro, el último quedaba aplastado
+        acciones = ttk.Frame(self)
+        acciones.pack(fill="x", pady=(0, 8))
+        for i, (txt, cmd, est) in enumerate([("Ver kardex", self.kardex, "primary"),
+                                             ("Registrar producción", self.producir, "success"),
+                                             ("Transferir a ferias", self.transferir, "secondary"),
+                                             ("Ajustar stock", self.ajustar, "warning"),
+                                             ("Importar Excel/CSV", self.importar, "info"),
+                                             ("Descargar plantilla", self.plantilla, "info")]):
+            boton(acciones, txt, cmd, est).pack(side="left", padx=(0 if i == 0 else 6, 0))
         self.tabla = Tabla(self, [("SKU", 190, "w"), ("Producto", 230, "w"), ("Present.", 60, "center"),
                                   ("Variedad", 95, "w"), ("Precio / ref.", 85, "e"), ("Costo prom.", 85, "e"),
                                   ("Margen %", 70, "center"), ("Stock Puno", 75, "center"),

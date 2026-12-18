@@ -49,9 +49,9 @@ class VistaDashboard(ttk.Frame):
         for i, (k, t) in enumerate((("ventas", "Ventas (con IGV)"), ("kg", "Kg vendidos"), ("tickets", "Tickets"),
                                     ("ticket_promedio", "Ticket promedio"), ("margen_pct", "Margen bruto"),
                                     ("igv", "IGV del periodo"), ("stock", "Stock crítico"))):
-            c = TarjetaKPI(tarjetas, t)
+            c = TarjetaKPI(tarjetas, t, 14)          # 7 tarjetas: cifra un poco menor para que no se corte
             c.grid(row=0, column=i, sticky="nsew", padx=3)
-            tarjetas.columnconfigure(i, weight=1)
+            tarjetas.columnconfigure(i, weight=1, uniform="kpi")
             self.kpi[k] = c
 
         self.nb = ttk.Notebook(self)

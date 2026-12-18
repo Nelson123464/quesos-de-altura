@@ -34,7 +34,7 @@ class VistaBitacora(ttk.Frame):
         for r in self.conn.execute("SELECT id, nombre, username FROM usuario ORDER BY nombre"):
             self.personas[f"{r['nombre']} ({r['username']})"] = r["id"]
         ttk.Label(f, text="Persona").pack(side="left")
-        self.cb_p = ttk.Combobox(f, values=list(self.personas), state="readonly", width=28)
+        self.cb_p = ttk.Combobox(f, values=list(self.personas), state="readonly", width=24)
         self.cb_p.set("Todas")
         self.cb_p.pack(side="left", padx=(2, 8))
         ttk.Label(f, text="Módulo").pack(side="left")
@@ -42,15 +42,17 @@ class VistaBitacora(ttk.Frame):
         self.cb_m.set("Todos")
         self.cb_m.pack(side="left", padx=(2, 8))
         ttk.Label(f, text="Buscar").pack(side="left")
-        e = ttk.Entry(f, textvariable=self.v["texto"], width=18)
+        e = ttk.Entry(f, textvariable=self.v["texto"], width=14)
         e.pack(side="left", padx=(2, 8))
         e.bind("<Return>", lambda _e: self.refrescar())
         for cb in (self.cb_p, self.cb_m):
             cb.bind("<<ComboboxSelected>>", lambda _e: self.refrescar())
         boton(f, "Filtrar", self.refrescar, "secondary").pack(side="left")
-        boton(f, "PDF y Excel", self.exportar, "primary").pack(side="right")
-        self.lbl = ttk.Label(self, font=("Segoe UI", 10, "bold"))
-        self.lbl.pack(anchor="w")
+        fila = ttk.Frame(self)                          # «PDF y Excel» va junto al conteo: en la fila de filtros se cortaba
+        fila.pack(fill="x", pady=(4, 4))
+        self.lbl = ttk.Label(fila, font=("Segoe UI", 10, "bold"))
+        self.lbl.pack(side="left")
+        boton(fila, "PDF y Excel", self.exportar, "primary").pack(side="right")
         self.t = Tabla(self, [("Fecha y hora", 135, "w"), ("Persona", 170, "w"), ("Rol", 85, "w"), ("Local", 140, "w"),
                               ("Módulo", 95, "w"), ("Acción", 170, "w"), ("Detalle", 420, "w"), ("Origen", 85, "center")],
                        alto=22)

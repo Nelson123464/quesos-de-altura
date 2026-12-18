@@ -137,12 +137,13 @@ class Tabla(ttk.Frame):
 class TarjetaKPI(ttk.Frame):
     """Tarjeta de indicador: título, valor grande y variación (verde/rojo)."""
 
-    def __init__(self, padre, titulo: str):
+    def __init__(self, padre, titulo: str, tamano: int = 18):
         super().__init__(padre, padding=10, relief="ridge", borderwidth=1)
         ttk.Label(self, text=titulo.upper(), font=("Segoe UI", 8, "bold"), foreground="#7A6F62").pack(anchor="w")
-        self.valor = ttk.Label(self, text="—", font=("Segoe UI", 18, "bold"), foreground=AZUL)
+        self.valor = ttk.Label(self, text="—", font=("Segoe UI", tamano, "bold"), foreground=AZUL)
         self.valor.pack(anchor="w")
-        self.var = ttk.Label(self, text="", font=("Segoe UI", 9))
+        self.var = ttk.Label(self, text="", font=("Segoe UI", 8 if tamano < 18 else 9),
+                             wraplength=125 if tamano < 18 else 0)
         self.var.pack(anchor="w")
 
     def actualizar(self, valor: str, variacion: float | None = None, texto_extra: str = "vs. periodo anterior") -> None:
@@ -163,7 +164,11 @@ def soles(x) -> str:
 
 
 def boton(padre, texto: str, comando, estilo: str = "primary", **kw):
-    return tb.Button(padre, text=texto, command=comando, bootstyle=estilo, **kw)
+    """Botón con relleno de color de la marca. Los estilos «-outline» (solo borde) casi no se notaban sobre el fondo
+    claro, así que todos los botones de acción se dibujan rellenos; «light» queda para «Cerrar»."""
+    estilo = estilo.replace("-outline", "")
+    kw.setdefault("cursor", "hand2")
+    return tb.Button(padre, text=texto, command=comando, bootstyle=estilo, padding=(12, 6), **kw)
 
 
 class Dialogo(tk.Toplevel):

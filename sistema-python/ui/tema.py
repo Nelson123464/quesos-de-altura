@@ -22,9 +22,15 @@ CREMA = "#FAF6EC"            # fondos suaves, filas alternas
 PAPEL = "#FFFDF8"            # fondo general
 TINTA = "#2B2118"            # texto
 GRIS_PIEDRA = "#7A6F62"      # texto secundario
-PASTO = "#4E7D3A"            # éxito
-LAGO = "#2E6E95"             # información
-QUESO = "#D9A21B"            # advertencia
+PASTO = "#4E7D3A"            # notas de resultado
+LAGO = "#2E6E95"             # notas informativas
+QUESO = "#D9A21B"
+# ---- Botones: todos en la gama de la marca (corteza, café, oliva del altiplano, caramelo, ocre, terracota)
+BTN_PRIMARIO = CORTEZA       # acción principal de cada pantalla
+BTN_SECUNDARIO = "#5C4636"   # acciones de apoyo (filtrar, transferir, activar…)
+BTN_EXITO = "#5A7330"        # crear, registrar, exportar (verde oliva del pasto del logo)
+BTN_INFO = CARAMELO          # importar, abrir, copiar
+BTN_AVISO = "#A8741A"        # ajustar, regenerar (ocre de la pasta madura; contraste suficiente con texto blanco)
 TERRACOTA = "#B3402A"        # acciones destructivas (anular, rechazar, cerrar caja)
 
 LOGO = config.BASE_DIR / "assets" / "logo.png"
@@ -33,8 +39,8 @@ FAVICON = config.BASE_DIR / "assets" / "favicon.png"
 TEMA = {
     "type": "light",
     "colors": {
-        "primary": CORTEZA, "secondary": GRIS_PIEDRA, "success": PASTO, "info": LAGO, "warning": QUESO,
-        "danger": TERRACOTA, "light": CREMA, "dark": CAFE_OSCURO, "bg": PAPEL, "fg": TINTA,
+        "primary": BTN_PRIMARIO, "secondary": BTN_SECUNDARIO, "success": BTN_EXITO, "info": BTN_INFO,
+        "warning": BTN_AVISO, "danger": TERRACOTA, "light": DORADO_CLARO, "dark": CAFE_OSCURO, "bg": PAPEL, "fg": TINTA,
         "selectbg": CARAMELO, "selectfg": "#ffffff", "border": "#DCCFB6", "inputfg": TINTA,
         "inputbg": "#ffffff", "active": "#F1E7D3",
     },
@@ -69,6 +75,7 @@ def _fuentes(estilo) -> None:
         estilo.configure("Treeview", rowheight=24, font=(FUENTE, 10))
         estilo.configure("Treeview.Heading", font=(FUENTE, 10, "bold"))
         estilo.configure("TNotebook.Tab", font=(FUENTE, 10), padding=(10, 4))
+        estilo.configure("TButton", font=(FUENTE, 10, "bold"))       # botones visibles: texto en negrita
     except tk.TclError:
         pass
 

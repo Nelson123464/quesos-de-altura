@@ -154,7 +154,7 @@ class VistaComprobantes(ttk.Frame):
                                       ORDER BY nombre"""):
             self.cajeros[r["nombre"]] = r["id"]
         ttk.Label(filtros, text="Cajero(a)").pack(side="left")
-        self.cb_caj = ttk.Combobox(filtros, values=list(self.cajeros), state="readonly", width=20)
+        self.cb_caj = ttk.Combobox(filtros, values=list(self.cajeros), state="readonly", width=14)
         self.cb_caj.set(app.usuario["nombre"] if self.propio else "Todos")
         if self.propio:
             self.cajeros[app.usuario["nombre"]] = app.usuario["id"]
@@ -162,32 +162,32 @@ class VistaComprobantes(ttk.Frame):
         self.cb_caj.pack(side="left", padx=(2, 6))
         ttk.Label(filtros, text="Tipo").pack(side="left")
         self.cb_tipo = ttk.Combobox(filtros, values=["TODOS", "BOLETA", "FACTURA", "NOTA_CREDITO"], state="readonly",
-                                    width=13)
+                                    width=12)
         self.cb_tipo.set("TODOS")
         self.cb_tipo.pack(side="left", padx=(2, 6))
         ttk.Label(filtros, text="SUNAT").pack(side="left")
         self.cb_estado = ttk.Combobox(filtros, values=["TODOS", "ACEPTADO", "PENDIENTE", "RECHAZADO"], state="readonly",
-                                      width=11)
+                                      width=10)
         self.cb_estado.set("TODOS")
         self.cb_estado.pack(side="left", padx=(2, 6))
         ttk.Label(filtros, text="Buscar").pack(side="left")
-        e = ttk.Entry(filtros, textvariable=self.v_texto, width=18)
+        e = ttk.Entry(filtros, textvariable=self.v_texto, width=12)
         e.pack(side="left", padx=(2, 6))
         e.bind("<Return>", lambda _e: self.refrescar())
         for cb in (self.cb_caj, self.cb_tipo, self.cb_estado):
             cb.bind("<<ComboboxSelected>>", lambda _e: self.refrescar())
         boton(filtros, "Filtrar", self.refrescar, "secondary").pack(side="left")
+        self.lbl_tot = ttk.Label(self, font=("Segoe UI", 10, "bold"))     # total en su línea; botones debajo
+        self.lbl_tot.pack(anchor="w", pady=(2, 4))
         barra = ttk.Frame(self)
         barra.pack(fill="x", pady=(0, 6))
-        self.lbl_tot = ttk.Label(barra, font=("Segoe UI", 10, "bold"))
-        self.lbl_tot.pack(side="left")
         acciones = [("Ver / imprimir / enviar", self.ver, "primary"), ("Reporte PDF y Excel", self.reporte, "info"),
                     ("WhatsApp", self.whatsapp, "success")]
         if not self.propio:
             acciones += [("Anular (nota de crédito)", self.anular, "danger"),
                          ("Reenviar pendientes", self.reenviar, "warning")]
-        for txt, cmd, est in reversed(acciones):
-            boton(barra, txt, cmd, est).pack(side="right", padx=2)
+        for i, (txt, cmd, est) in enumerate(acciones):
+            boton(barra, txt, cmd, est).pack(side="left", padx=(0 if i == 0 else 6, 0))
         self.tabla = Tabla(self, [("Id", 45, "center"), ("Fecha", 120, "w"), ("Tipo", 95, "w"),
                                   ("Comprobante", 115, "w"), ("Cliente", 210, "w"), ("Cobró (cajero)", 150, "w"),
                                   ("Local", 140, "w"), ("Turno", 55, "center"), ("Total", 85, "e"),
