@@ -38,7 +38,7 @@ class VentanaComprobante(Dialogo):
 
         if res:   # viene de una venta recién registrada: resumen arriba
             ttk.Label(self.cuerpo, text=f"Venta registrada correctamente — {res['comprobante']}",
-                      font=("Helvetica", 13, "bold"), foreground=VERDE).pack(anchor="w")
+                      font=("Segoe UI", 13, "bold"), foreground=VERDE).pack(anchor="w")
             ttk.Label(self.cuerpo, text=f"Total {soles(res['total'])} · Vuelto {soles(res['vuelto'])} · SUNAT: "
                                         f"{res['estado_sunat']} · Atendió: {cab['cajero']} (turno {cab['turno']})",
                       foreground="#7A6F62").pack(anchor="w", pady=(0, 6))
@@ -67,8 +67,8 @@ class VentanaComprobante(Dialogo):
         # ---- Acciones ----
         acc = ttk.Frame(cuerpo, padding=(14, 0, 0, 0))
         acc.pack(side="left", fill="both", expand=True)
-        ttk.Label(acc, text="Entregar el comprobante", font=("Helvetica", 11, "bold")).pack(anchor="w")
-        ttk.Label(acc, text="Celular (WhatsApp)", font=("Helvetica", 8)).pack(anchor="w", pady=(6, 0))
+        ttk.Label(acc, text="Entregar el comprobante", font=("Segoe UI", 11, "bold")).pack(anchor="w")
+        ttk.Label(acc, text="Celular (WhatsApp)", font=("Segoe UI", 8)).pack(anchor="w", pady=(6, 0))
         fw = ttk.Frame(acc)
         fw.pack(fill="x")
         self.tel = tk.StringVar(value=telefono or cab["telefono"] or "")
@@ -82,7 +82,7 @@ class VentanaComprobante(Dialogo):
             PanelEntrega(acc, self.app, [self.archivos["pdf"], xml],
                          f"Comprobante {self.nombre} — {config.EMPRESA['razon_social']}", cuerpo_correo,
                          cab["email"] or "", imprimir_png=self.archivos["png"]).pack(fill="both", expand=True)
-        self.lbl = ttk.Label(acc, text="", foreground=VERDE, wraplength=250, font=("Helvetica", 9))
+        self.lbl = ttk.Label(acc, text="", foreground=VERDE, wraplength=250, font=("Segoe UI", 9))
         self.lbl.pack(anchor="w")
         boton(acc, "Cerrar", self.destroy, "light").pack(side="bottom", fill="x")
 

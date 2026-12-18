@@ -87,9 +87,9 @@ def titulo_vista(padre, texto: str, subtitulo: str = "") -> ttk.Frame:
     """Encabezado de cada módulo: título grande y una línea descriptiva."""
     f = ttk.Frame(padre)
     f.pack(fill="x", pady=(0, 8))
-    ttk.Label(f, text=texto, font=("Helvetica", 17, "bold"), foreground=AZUL).pack(anchor="w")
+    ttk.Label(f, text=texto, font=("Segoe UI", 17, "bold"), foreground=AZUL).pack(anchor="w")
     if subtitulo:
-        ttk.Label(f, text=subtitulo, font=("Helvetica", 10), foreground="#7A6F62").pack(anchor="w")
+        ttk.Label(f, text=subtitulo, font=("Segoe UI", 10), foreground="#7A6F62").pack(anchor="w")
     return f
 
 
@@ -139,10 +139,10 @@ class TarjetaKPI(ttk.Frame):
 
     def __init__(self, padre, titulo: str):
         super().__init__(padre, padding=10, relief="ridge", borderwidth=1)
-        ttk.Label(self, text=titulo.upper(), font=("Helvetica", 8, "bold"), foreground="#7A6F62").pack(anchor="w")
-        self.valor = ttk.Label(self, text="—", font=("Helvetica", 18, "bold"), foreground=AZUL)
+        ttk.Label(self, text=titulo.upper(), font=("Segoe UI", 8, "bold"), foreground="#7A6F62").pack(anchor="w")
+        self.valor = ttk.Label(self, text="—", font=("Segoe UI", 18, "bold"), foreground=AZUL)
         self.valor.pack(anchor="w")
-        self.var = ttk.Label(self, text="", font=("Helvetica", 9))
+        self.var = ttk.Label(self, text="", font=("Segoe UI", 9))
         self.var.pack(anchor="w")
 
     def actualizar(self, valor: str, variacion: float | None = None, texto_extra: str = "vs. periodo anterior") -> None:

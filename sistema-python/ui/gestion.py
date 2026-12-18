@@ -39,7 +39,7 @@ class VistaClientes(ttk.Frame):
         self.tabla.tree.bind("<Double-1>", lambda _e: self.editar())
         self.tabla.pack(fill="both", expand=True)
         self.tabla.tree.bind("<<TreeviewSelect>>", lambda _e: self.historial())
-        self.lbl_acc = ttk.Label(self, foreground=ROJO, font=("Helvetica", 10, "bold"))
+        self.lbl_acc = ttk.Label(self, foreground=ROJO, font=("Segoe UI", 10, "bold"))
         self.lbl_acc.pack(anchor="w", pady=4)
         self.hist = Tabla(self, [("Fecha", 135, "w"), ("Comprobante", 130, "w"), ("Tienda", 110, "w"),
                                  ("Vendedor", 170, "w"), ("Total", 90, "e"), ("Estado", 80, "center")], alto=7)
@@ -179,7 +179,7 @@ class VistaComprobantes(ttk.Frame):
         boton(filtros, "Filtrar", self.refrescar, "secondary").pack(side="left")
         barra = ttk.Frame(self)
         barra.pack(fill="x", pady=(0, 6))
-        self.lbl_tot = ttk.Label(barra, font=("Helvetica", 10, "bold"))
+        self.lbl_tot = ttk.Label(barra, font=("Segoe UI", 10, "bold"))
         self.lbl_tot.pack(side="left")
         acciones = [("Ver / imprimir / enviar", self.ver, "primary"), ("Reporte PDF y Excel", self.reporte, "info"),
                     ("WhatsApp", self.whatsapp, "success")]

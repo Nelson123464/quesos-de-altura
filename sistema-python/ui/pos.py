@@ -32,7 +32,7 @@ class VistaPOS(ttk.Frame):
                                              f"{getattr(app, 'cargo', app.usuario['rol'].title())}")
         barra_caja = ttk.Frame(self)
         barra_caja.pack(fill="x", pady=(0, 6))
-        self.lbl_caja = ttk.Label(barra_caja, font=("Helvetica", 10, "bold"))
+        self.lbl_caja = ttk.Label(barra_caja, font=("Segoe UI", 10, "bold"))
         self.lbl_caja.pack(side="left")
         # Abrir la caja desde aquí mismo: no hace falta ir al módulo Caja para empezar a vender
         self.btn_abrir = boton(barra_caja, "Abrir caja ahora", self.abrir_caja, "success")
@@ -61,7 +61,7 @@ class VistaPOS(ttk.Frame):
 
         sel = ttk.Labelframe(izq, text=" 2. Presentación, variedad y cantidad ", padding=8)
         sel.pack(fill="x")
-        self.lbl_prod = ttk.Label(sel, text="Seleccione un producto", font=("Helvetica", 10, "bold"))
+        self.lbl_prod = ttk.Label(sel, text="Seleccione un producto", font=("Segoe UI", 10, "bold"))
         self.lbl_prod.grid(row=0, column=0, columnspan=6, sticky="w")
         ttk.Label(sel, text="Presentación").grid(row=1, column=0, sticky="w")
         self.cb_presentacion = ttk.Combobox(sel, state="readonly", width=8)
@@ -98,11 +98,11 @@ class VistaPOS(ttk.Frame):
         tot.pack(fill="x")
         desglose = ttk.Frame(tot)
         desglose.pack(side="left")
-        self.lbl_base = ttk.Label(desglose, text="Op. gravada: S/ 0.00", font=("Helvetica", 9))
-        self.lbl_igv = ttk.Label(desglose, text="IGV 18%: S/ 0.00", font=("Helvetica", 9))
+        self.lbl_base = ttk.Label(desglose, text="Op. gravada: S/ 0.00", font=("Segoe UI", 9))
+        self.lbl_igv = ttk.Label(desglose, text="IGV 18%: S/ 0.00", font=("Segoe UI", 9))
         self.lbl_base.pack(anchor="w")
         self.lbl_igv.pack(anchor="w")
-        self.lbl_total = ttk.Label(tot, text="TOTAL S/ 0.00", font=("Helvetica", 18, "bold"), foreground=AZUL)
+        self.lbl_total = ttk.Label(tot, text="TOTAL S/ 0.00", font=("Segoe UI", 18, "bold"), foreground=AZUL)
         self.lbl_total.pack(side="right")
         boton(pie, "COBRAR  (F9)", self.cobrar, "primary").pack(fill="x", ipady=6)
         self.tabla_car = Tabla(der, [("SKU", 145, "w"), ("Descripción", 175, "w"), ("Cant.", 42, "center"),
@@ -125,14 +125,14 @@ class VistaPOS(ttk.Frame):
         ttk.Radiobutton(fr, text="Boleta", value="BOLETA", variable=self.tipo).pack(side="left", padx=4)
         ttk.Radiobutton(fr, text="Factura", value="FACTURA", variable=self.tipo).pack(side="left")
         # ---- Cliente: búsqueda con autocompletado y preselección editable ----
-        ttk.Label(datos, text="Buscar cliente", font=("Helvetica", 9, "bold")).grid(row=1, column=0, sticky="w")
+        ttk.Label(datos, text="Buscar cliente", font=("Segoe UI", 9, "bold")).grid(row=1, column=0, sticky="w")
         self.txt_bcli = tk.StringVar()
         eb = ttk.Entry(datos, textvariable=self.txt_bcli, width=30)
         eb.grid(row=1, column=1, columnspan=2, sticky="we", padx=4, pady=2)
         eb.bind("<KeyRelease>", self._tecla_busqueda)
         eb.bind("<Down>", lambda _e: self._enfocar_sugerencias())
         eb.bind("<Return>", lambda _e: self.elegir_sugerencia(0))
-        self.lst = tk.Listbox(datos, height=5, width=48, activestyle="dotbox", font=("Helvetica", 9))
+        self.lst = tk.Listbox(datos, height=5, width=48, activestyle="dotbox", font=("Segoe UI", 9))
         self.lst.grid(row=2, column=1, columnspan=2, sticky="we", padx=4)
         self.lst.grid_remove()
         self.lst.bind("<Double-1>", lambda _e: self.elegir_sugerencia())
@@ -166,7 +166,7 @@ class VistaPOS(ttk.Frame):
         fh = ttk.Frame(datos)
         fh.grid(row=6, column=0, columnspan=3, sticky="we", pady=(2, 0))
         self.lbl_cli = ttk.Label(fh, text="Escriba DNI, RUC o nombre: el sistema sugiere clientes guardados.", wraplength=330,
-                                 foreground="#7A6F62", font=("Helvetica", 8))
+                                 foreground="#7A6F62", font=("Segoe UI", 8))
         self.lbl_cli.pack(side="left")
         boton(fh, "Limpiar", self.limpiar_cliente, "secondary-outline").pack(side="right")
         self.btn_repetir = boton(fh, "Repetir pedido", self.repetir_pedido, "info-outline")
@@ -491,10 +491,10 @@ class VentanaCobro(Dialogo):
     def __init__(self, pos: VistaPOS, total: float, al_confirmar):
         super().__init__(pos, "Cobrar venta", 460, 430)
         self.total, self.al_confirmar = total, al_confirmar
-        ttk.Label(self.cuerpo, text="TOTAL A PAGAR", font=("Helvetica", 10, "bold")).pack(anchor="w")
-        ttk.Label(self.cuerpo, text=soles(total), font=("Helvetica", 24, "bold"), foreground=AZUL).pack(anchor="w")
+        ttk.Label(self.cuerpo, text="TOTAL A PAGAR", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(self.cuerpo, text=soles(total), font=("Segoe UI", 24, "bold"), foreground=AZUL).pack(anchor="w")
         ttk.Separator(self.cuerpo).pack(fill="x", pady=8)
-        ttk.Label(self.cuerpo, text="Forma de pago (puede ser mixta)", font=("Helvetica", 10, "bold")).pack(anchor="w")
+        ttk.Label(self.cuerpo, text="Forma de pago (puede ser mixta)", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         grid = ttk.Frame(self.cuerpo)
         grid.pack(fill="x", pady=4)
         self.vars = {}
@@ -504,7 +504,7 @@ class VentanaCobro(Dialogo):
             v.trace_add("write", lambda *_: self.recalcular())
             ttk.Entry(grid, textvariable=v, width=14, justify="right").grid(row=i, column=1, padx=6)
             self.vars[m] = v
-        self.lbl_estado = ttk.Label(self.cuerpo, font=("Helvetica", 13, "bold"))
+        self.lbl_estado = ttk.Label(self.cuerpo, font=("Segoe UI", 13, "bold"))
         self.lbl_estado.pack(anchor="w", pady=8)
         f = ttk.Frame(self.cuerpo)
         f.pack(fill="x", side="bottom")
@@ -547,14 +547,14 @@ class VentanaResultado(Dialogo):
     def __init__(self, pos: VistaPOS, res: dict, telefono: str):
         super().__init__(pos, "Venta registrada", 580, 340)
         self.conn, self.res, self.tel = pos.conn, res, telefono
-        ttk.Label(self.cuerpo, text="Venta registrada correctamente", font=("Helvetica", 14, "bold"),
+        ttk.Label(self.cuerpo, text="Venta registrada correctamente", font=("Segoe UI", 14, "bold"),
                   foreground=VERDE).pack(anchor="w")
         lineas = [f"Comprobante: {res['comprobante']}", f"Estado SUNAT: {res['estado_sunat']}",
                   f"Op. gravada: {soles(res['subtotal'])}   IGV: {soles(res['igv'])}",
                   f"Total: {soles(res['total'])}", f"Vuelto: {soles(res['vuelto'])}",
                   f"Comisión del vendedor por esta venta: {soles(res['comision_venta'])}"]
         for l in lineas:
-            ttk.Label(self.cuerpo, text=l, font=("Helvetica", 11)).pack(anchor="w", pady=1)
+            ttk.Label(self.cuerpo, text=l, font=("Segoe UI", 11)).pack(anchor="w", pady=1)
         ttk.Label(self.cuerpo, text="Stock, kardex, caja, comprobante y comisión se actualizaron en una sola transacción.",
                   wraplength=420, foreground="#7A6F62").pack(anchor="w", pady=6)
         f = ttk.Frame(self.cuerpo)

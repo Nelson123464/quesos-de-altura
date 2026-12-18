@@ -36,7 +36,7 @@ class VistaCaja(ttk.Frame):
         self.marco_cajas.pack(fill="x", pady=(2, 6))
         self.botones_caja: dict[int, tb.Button] = {}
 
-        self.estado = ttk.Label(self, font=("Helvetica", 12, "bold"), wraplength=1080, justify="left")
+        self.estado = ttk.Label(self, font=("Segoe UI", 12, "bold"), wraplength=1080, justify="left")
         self.estado.pack(anchor="w", pady=(0, 4))
 
         self.nb = ttk.Notebook(self)
@@ -64,8 +64,8 @@ class VistaCaja(ttk.Frame):
             f = ttk.Frame(izq)
             f.pack(fill="x", pady=2)
             bold = k == "efectivo_teorico"
-            ttk.Label(f, text=t, font=("Helvetica", 11, "bold" if bold else "normal")).pack(side="left")
-            self.lbls[k] = ttk.Label(f, text="S/ 0.00", font=("Helvetica", 11, "bold" if bold else "normal"))
+            ttk.Label(f, text=t, font=("Segoe UI", 11, "bold" if bold else "normal")).pack(side="left")
+            self.lbls[k] = ttk.Label(f, text="S/ 0.00", font=("Segoe UI", 11, "bold" if bold else "normal"))
             self.lbls[k].pack(side="right")
         self.lbl_info = ttk.Label(izq, foreground="#555", wraplength=420, justify="left")
         self.lbl_info.pack(anchor="w", pady=(8, 0))
@@ -125,13 +125,13 @@ class VistaCaja(ttk.Frame):
 
         lado = ttk.Frame(tab, padding=(16, 0, 0, 0))
         lado.pack(side="left", fill="both", expand=True)
-        self.lbl_caja_arqueo = ttk.Label(lado, font=("Helvetica", 11, "bold"), foreground=AZUL)
+        self.lbl_caja_arqueo = ttk.Label(lado, font=("Segoe UI", 11, "bold"), foreground=AZUL)
         self.lbl_caja_arqueo.pack(anchor="w")
-        self.lbl_teorico = ttk.Label(lado, font=("Helvetica", 11))
+        self.lbl_teorico = ttk.Label(lado, font=("Segoe UI", 11))
         self.lbl_teorico.pack(anchor="w", pady=(6, 0))
-        self.lbl_contado = ttk.Label(lado, text="TOTAL CONTADO: S/ 0.00", font=("Helvetica", 12, "bold"))
+        self.lbl_contado = ttk.Label(lado, text="TOTAL CONTADO: S/ 0.00", font=("Segoe UI", 12, "bold"))
         self.lbl_contado.pack(anchor="w", pady=(4, 0))
-        self.lbl_dif = ttk.Label(lado, font=("Helvetica", 12, "bold"))
+        self.lbl_dif = ttk.Label(lado, font=("Segoe UI", 12, "bold"))
         self.lbl_dif.pack(anchor="w")
         ttk.Label(lado, text="Justificación (obligatoria si hay diferencia)").pack(anchor="w", pady=(10, 0))
         self.just = tk.StringVar()
@@ -145,7 +145,7 @@ class VistaCaja(ttk.Frame):
         cab = ttk.Frame(tab)
         cab.pack(fill="x", pady=(0, 6))
         ttk.Label(cab, text=("Mis turnos" if self.propio else "Turnos del local") + " · doble clic: reporte del turno",
-                  font=("Helvetica", 10, "bold")).pack(side="left")
+                  font=("Segoe UI", 10, "bold")).pack(side="left")
         boton(cab, "Reporte del turno seleccionado", self.reporte_sel, "primary").pack(side="right")
         self.hist = Tabla(tab, [("Turno", 50, "center"), ("Caja", 170, "w"), ("Responsable", 150, "w"),
                                 ("Abrió", 130, "w"), ("Apertura", 110, "w"), ("Cerró", 130, "w"),

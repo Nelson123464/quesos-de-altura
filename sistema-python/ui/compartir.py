@@ -40,8 +40,8 @@ class PanelEntrega(ttk.Frame):
         self.app, self.conn = app, app.conn
         self.archivos, self.asunto, self.cuerpo, self.png = archivos, asunto, cuerpo, imprimir_png
         nombres = ", ".join(a.name for a in archivos)
-        ttk.Label(self, text="Archivos", font=("Helvetica", 9, "bold"), foreground="#7A6F62").pack(anchor="w")
-        ttk.Label(self, text=nombres, wraplength=260, font=("Helvetica", 9)).pack(anchor="w", pady=(0, 6))
+        ttk.Label(self, text="Archivos", font=("Segoe UI", 9, "bold"), foreground="#7A6F62").pack(anchor="w")
+        ttk.Label(self, text=nombres, wraplength=260, font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 6))
         f = ttk.Frame(self)
         f.pack(fill="x")
         boton(f, "Abrir", self.abrir, "secondary").pack(side="left", expand=True, fill="x", padx=(0, 2))
@@ -50,26 +50,26 @@ class PanelEntrega(ttk.Frame):
 
         # ---- Correo
         ttk.Separator(self).pack(fill="x", pady=8)
-        ttk.Label(self, text="✉  Enviar por correo", font=("Helvetica", 10, "bold"), foreground=AZUL).pack(anchor="w")
+        ttk.Label(self, text="✉  Enviar por correo", font=("Segoe UI", 10, "bold"), foreground=AZUL).pack(anchor="w")
         self.para = tk.StringVar(value=correo)
-        ttk.Label(self, text="Para (separe varios con coma)", font=("Helvetica", 8)).pack(anchor="w")
+        ttk.Label(self, text="Para (separe varios con coma)", font=("Segoe UI", 8)).pack(anchor="w")
         ttk.Entry(self, textvariable=self.para).pack(fill="x")
         cfg = envios.leer_config()
         ttk.Label(self, text=(f"Se envía desde {cfg['remitente']}" if cfg else
                               "Sin cuenta de envío: se abrirá un borrador con los adjuntos en su programa de correo."),
-                  wraplength=260, font=("Helvetica", 8), foreground="#7A6F62").pack(anchor="w")
+                  wraplength=260, font=("Segoe UI", 8), foreground="#7A6F62").pack(anchor="w")
         boton(self, "Enviar con adjuntos", self.enviar, "info").pack(fill="x", pady=(4, 0), ipady=2)
 
         # ---- USB
         ttk.Separator(self).pack(fill="x", pady=8)
-        ttk.Label(self, text="💾  Copiar a memoria USB", font=("Helvetica", 10, "bold"), foreground=AZUL).pack(anchor="w")
+        ttk.Label(self, text="💾  Copiar a memoria USB", font=("Segoe UI", 10, "bold"), foreground=AZUL).pack(anchor="w")
         fu = ttk.Frame(self)
         fu.pack(fill="x")
         self.cb_usb = ttk.Combobox(fu, state="readonly")
         self.cb_usb.pack(side="left", fill="x", expand=True)
         boton(fu, "↻", self.buscar_usb, "secondary-outline", width=3).pack(side="left", padx=(3, 0))
         boton(self, "Copiar a la USB", self.copiar_usb, "success").pack(fill="x", pady=(4, 0), ipady=2)
-        self.lbl = ttk.Label(self, text="", foreground=VERDE, wraplength=260, font=("Helvetica", 9))
+        self.lbl = ttk.Label(self, text="", foreground=VERDE, wraplength=260, font=("Segoe UI", 9))
         self.lbl.pack(anchor="w", pady=6)
         self.buscar_usb()
 
@@ -189,13 +189,13 @@ class VentanaDocumento(Dialogo):
             lienzo.configure(scrollregion=(0, 0, img.width, img.height))
             lienzo.bind("<MouseWheel>", lambda e: lienzo.yview_scroll(int(-e.delta / 120), "units"))
             ttk.Label(self.cuerpo, text=f"Vista previa: página 1 de {paginas}. Use «Abrir» para ver el documento "
-                                        "completo.", font=("Helvetica", 8), foreground="#7A6F62").pack(anchor="w")
+                                        "completo.", font=("Segoe UI", 8), foreground="#7A6F62").pack(anchor="w")
         else:
             ttk.Label(marco, text="\n".join(f"📄 {a.name}" for a in archivos), padding=20,
-                      font=("Helvetica", 11)).pack(anchor="nw")
+                      font=("Segoe UI", 11)).pack(anchor="nw")
         der = ttk.Frame(cuerpo, padding=(12, 0, 0, 0), width=280)
         der.pack(side="left", fill="y")
-        ttk.Label(der, text=titulo, font=("Helvetica", 12, "bold"), foreground=AZUL, wraplength=270).pack(anchor="w")
+        ttk.Label(der, text=titulo, font=("Segoe UI", 12, "bold"), foreground=AZUL, wraplength=270).pack(anchor="w")
         cuerpo_correo = (f"Estimados:\n\nAdjuntamos el documento «{titulo}» generado en el Sistema Integral de Ventas "
                          f"de {config.EMPRESA['razon_social']}.\n\nAtentamente,\n{app.usuario['nombre']}\n"
                          f"{getattr(app, 'cargo', '')}")
@@ -232,11 +232,11 @@ class VentanaCorreo(Dialogo):
         self.app = app
         cfg = envios.leer_config() or {}
         ttk.Label(self.cuerpo, text="Cuenta desde la que se envían comprobantes y reportes",
-                  font=("Helvetica", 12, "bold"), foreground=AZUL).pack(anchor="w")
+                  font=("Segoe UI", 12, "bold"), foreground=AZUL).pack(anchor="w")
         ttk.Label(self.cuerpo, text="Gmail: active la verificación en 2 pasos y cree una «contraseña de aplicación» "
                                     "(Cuenta de Google → Seguridad). Escriba esa clave de 16 letras, no su contraseña "
                                     "normal. La clave se guarda cifrada solo en esta computadora.",
-                  wraplength=480, foreground="#7A6F62", font=("Helvetica", 9)).pack(anchor="w", pady=(2, 8))
+                  wraplength=480, foreground="#7A6F62", font=("Segoe UI", 9)).pack(anchor="w", pady=(2, 8))
         self.v = {k: tk.StringVar(value=str(cfg.get(k, ""))) for k in ("usuario", "servidor", "puerto", "nombre")}
         self.v["seguridad"] = tk.StringVar(value=cfg.get("seguridad", "SSL"))
         self.v["clave"] = tk.StringVar()
@@ -258,7 +258,7 @@ class VentanaCorreo(Dialogo):
                      width=12).grid(row=len(filas), column=1, sticky="w")
         if cfg:
             ttk.Label(self.cuerpo, text="Deje la contraseña en blanco para conservar la guardada.",
-                      font=("Helvetica", 8), foreground="#7A6F62").pack(anchor="w", pady=(4, 0))
+                      font=("Segoe UI", 8), foreground="#7A6F62").pack(anchor="w", pady=(4, 0))
         f = ttk.Frame(self.cuerpo)
         f.pack(fill="x", pady=10)
         boton(f, "Guardar", self.guardar, "success").pack(side="left", expand=True, fill="x", padx=(0, 3))
@@ -316,7 +316,7 @@ class VentanaReportes(Dialogo):
         rol = app.usuario["rol"]
         self.propio = rol in ("CAJERO", "VENDEDOR")
         self.tipos = {k: v for k, v in rp.REPORTES.items() if rol in rp.ROLES_REPORTE[k]}
-        ttk.Label(self.cuerpo, text="Reportes de gestión", font=("Helvetica", 14, "bold"), foreground=AZUL).pack(anchor="w")
+        ttk.Label(self.cuerpo, text="Reportes de gestión", font=("Segoe UI", 14, "bold"), foreground=AZUL).pack(anchor="w")
         if self.propio:
             ttk.Label(self.cuerpo, text="Como cajero(a), los reportes muestran solo sus ventas y turnos.",
                       foreground="#7A6F62").pack(anchor="w")

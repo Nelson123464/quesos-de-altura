@@ -135,7 +135,7 @@ class VentanaKardex(Dialogo):
         conn = padre.conn
         v = sv.variante_por_sku(conn, sku)
         ttk.Label(self.cuerpo, text=f"{v['producto']} — Presentación {v['presentacion']} — {v['variedad']}",
-                  font=("Helvetica", 14, "bold")).pack(anchor="w")
+                  font=("Segoe UI", 14, "bold")).pack(anchor="w")
         margen = (v["precio_venta"] / 1.18 - v["costo_promedio"]) / (v["precio_venta"] / 1.18) * 100
         ttk.Label(self.cuerpo, text=f"SKU {sku} · Precio {soles(v['precio_venta'])} · Costo promedio "
                                     f"{soles(v['costo_promedio'])} · Margen {margen:.1f}% · Stock mínimo {v['stock_minimo']}",
@@ -308,13 +308,13 @@ class VistaCompras(ttk.Frame):
         barra.pack(fill="x", pady=(0, 6))
         boton(barra, "Importar compras (Excel/CSV)", self.importar, "info").pack(side="left")
         boton(barra, "Ver detalle", self.detalle, "primary-outline").pack(side="left", padx=4)
-        ttk.Label(self, text="Órdenes de compra recibidas", font=("Helvetica", 11, "bold")).pack(anchor="w")
+        ttk.Label(self, text="Órdenes de compra recibidas", font=("Segoe UI", 11, "bold")).pack(anchor="w")
         self.tabla = Tabla(self, [("N.° OC", 70, "center"), ("Fecha", 130, "w"), ("Proveedor", 240, "w"),
                                   ("Doc. proveedor", 120, "w"), ("Tienda", 110, "w"), ("Total", 100, "e"),
                                   ("Origen", 120, "w")], alto=14)
         self.tabla.pack(fill="both", expand=True)
         self.tabla.tree.bind("<Double-1>", lambda _e: self.detalle())
-        ttk.Label(self, text="Proveedores", font=("Helvetica", 11, "bold")).pack(anchor="w", pady=(8, 0))
+        ttk.Label(self, text="Proveedores", font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(8, 0))
         self.tprov = Tabla(self, [("RUC", 110, "center"), ("Razón social", 280, "w"), ("Teléfono", 100, "w"),
                                   ("Condiciones", 120, "w"), ("Compras", 70, "center"), ("Monto", 110, "e")], alto=4)
         self.tprov.pack(fill="x")

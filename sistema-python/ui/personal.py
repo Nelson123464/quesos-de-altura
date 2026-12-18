@@ -82,13 +82,13 @@ class VistaPersonal(ttk.Frame):
         boton(der, "Crear y generar código", self.crear, "success").grid(row=8, column=0, sticky="ew")
         ttk.Label(der, text="El código de 6 dígitos se genera automáticamente y solo lo ve el gerente. "
                             "Entréguelo en persona al trabajador.", wraplength=230, foreground="#7A6F62",
-                  font=("Helvetica", 8)).grid(row=9, column=0, sticky="w", pady=(8, 0))
+                  font=("Segoe UI", 8)).grid(row=9, column=0, sticky="w", pady=(8, 0))
         jer = ttk.Labelframe(der, text=" Qué puede hacer cada rol ", padding=8)
         jer.grid(row=10, column=0, sticky="ew", pady=(12, 0))
         for rol in ("GERENTE", "ENCARGADO", "CAJERO", "VENDEDOR", "CONTADOR"):
             mods = ", ".join(config.PERMISOS[rol]).replace("Automatización Excel", "Automatización")
             ttk.Label(jer, text=f"{ETIQUETA_ROL[rol]}: {mods}", wraplength=230,
-                      font=("Helvetica", 8)).pack(anchor="w", pady=1)
+                      font=("Segoe UI", 8)).pack(anchor="w", pady=1)
         self.refrescar()
 
     def _sugerir(self):

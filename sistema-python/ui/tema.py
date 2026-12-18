@@ -48,9 +48,29 @@ def registrar_tema(estilo) -> bool:
         if "quesos" not in estilo.theme_names():
             estilo.register_theme(ThemeDefinition("quesos", TEMA["colors"], TEMA["type"]))
         estilo.theme_use("quesos")
+        _fuentes(estilo)
         return True
     except Exception:  # noqa: BLE001 — si la versión de ttkbootstrap no lo permite, queda el tema por defecto
         return False
+
+
+FUENTE = "Segoe UI"          # una sola familia en todo el panel (antes se mezclaban Segoe UI y Arial)
+
+
+def _fuentes(estilo) -> None:
+    """Fuente base del panel: Segoe UI 10 en tablas, campos y botones; filas de tabla con alto suficiente."""
+    import tkinter.font as tkfont
+    for nombre in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
+        try:
+            tkfont.nametofont(nombre).configure(family=FUENTE, size=10)
+        except tk.TclError:
+            pass
+    try:
+        estilo.configure("Treeview", rowheight=24, font=(FUENTE, 10))
+        estilo.configure("Treeview.Heading", font=(FUENTE, 10, "bold"))
+        estilo.configure("TNotebook.Tab", font=(FUENTE, 10), padding=(10, 4))
+    except tk.TclError:
+        pass
 
 
 _cache: dict = {}

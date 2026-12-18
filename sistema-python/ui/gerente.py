@@ -46,10 +46,10 @@ class VistaGerente(ttk.Frame):
             f = ttk.Frame(self.kpi, padding=8, relief="ridge", borderwidth=1)
             f.grid(row=0, column=i, sticky="nsew", padx=3)
             self.kpi.columnconfigure(i, weight=1)
-            ttk.Label(f, text=t.upper(), font=("Helvetica", 8, "bold"), foreground="#7A6F62").pack(anchor="w")
-            v = ttk.Label(f, text="—", font=("Helvetica", 16, "bold"), foreground=AZUL)
+            ttk.Label(f, text=t.upper(), font=("Segoe UI", 8, "bold"), foreground="#7A6F62").pack(anchor="w")
+            v = ttk.Label(f, text="—", font=("Segoe UI", 16, "bold"), foreground=AZUL)
             v.pack(anchor="w")
-            s = ttk.Label(f, text="", font=("Helvetica", 8), foreground="#7A6F62")
+            s = ttk.Label(f, text="", font=("Segoe UI", 8), foreground="#7A6F62")
             s.pack(anchor="w")
             self.tarjetas[k] = (v, s)
 
@@ -112,8 +112,8 @@ class VistaGerente(ttk.Frame):
             f = ttk.Frame(pl)
             f.pack(fill="x")
             ttk.Label(f, text=k, foreground="#7A6F62").pack(side="left")
-            ttk.Label(f, text=v, font=("Helvetica", 10, "bold")).pack(side="right")
-        self.lbl_equilibrio = ttk.Label(pl, font=("Helvetica", 9, "bold"))
+            ttk.Label(f, text=v, font=("Segoe UI", 10, "bold")).pack(side="right")
+        self.lbl_equilibrio = ttk.Label(pl, font=("Segoe UI", 9, "bold"))
         self.lbl_equilibrio.pack(anchor="w", pady=(6, 0))
         self.refrescar()
 
@@ -268,7 +268,7 @@ class VentanaCompra(Dialogo):
         self.tabla = Tabla(c, [("Insumo", 260, "w"), ("Cantidad", 80, "center"), ("Costo", 80, "e"),
                                ("Subtotal", 90, "e")], alto=7)
         self.tabla.pack(fill="both", expand=True)
-        self.lbl = ttk.Label(c, font=("Helvetica", 11, "bold"))
+        self.lbl = ttk.Label(c, font=("Segoe UI", 11, "bold"))
         self.lbl.pack(anchor="e", pady=4)
         boton(c, "Registrar compra (entra al kardex de la planta)", self.guardar, "success").pack(fill="x")
 
@@ -442,7 +442,7 @@ class VentanaCierreMensual(Dialogo):
         self.cb.pack(side="left", padx=6)
         self.cb.bind("<<ComboboxSelected>>", lambda _e: self.calcular())
         boton(f, "PDF y Excel (imprimir, correo, USB)", self.exportar, "primary").pack(side="right")
-        self.lbl = ttk.Label(self.cuerpo, font=("Helvetica", 11, "bold"))
+        self.lbl = ttk.Label(self.cuerpo, font=("Segoe UI", 11, "bold"))
         self.lbl.pack(anchor="w", pady=(8, 2))
         self.t = Tabla(self.cuerpo, [("Concepto", 420, "w"), ("Importe / valor", 170, "e")], alto=20)
         self.t.pack(fill="both", expand=True)
@@ -481,5 +481,5 @@ class VentanaCalidad(Dialogo):
                  etiquetas=lambda f: "ok" if f[2] == "OK" else "critico")
         malos = sum(1 for r in res if r["estado"] != "OK")
         ttk.Label(self.cuerpo, text="Todos los controles están en OK." if not malos else
-                  f"{malos} control(es) por revisar.", font=("Helvetica", 11, "bold"),
+                  f"{malos} control(es) por revisar.", font=("Segoe UI", 11, "bold"),
                   foreground=VERDE if not malos else ROJO).pack(anchor="w", pady=6)

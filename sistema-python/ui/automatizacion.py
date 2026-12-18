@@ -37,16 +37,16 @@ class VistaAutomatizacion(ttk.Frame):
             pasos.columnconfigure(i, weight=1)
             ttk.Label(f, text=d, wraplength=230, foreground="#7A6F62").pack(anchor="w", pady=(0, 8))
             boton(f, b, cmd, est).pack(fill="x")
-        ttk.Label(self, text="Historial de importaciones (lote_importacion)", font=("Helvetica", 11, "bold")).pack(
+        ttk.Label(self, text="Historial de importaciones (lote_importacion)", font=("Segoe UI", 11, "bold")).pack(
             anchor="w", pady=(10, 2))
         self.tabla = Tabla(self, [("Lote", 50, "center"), ("Fecha", 135, "w"), ("Archivo", 220, "w"),
                                   ("Tipo", 120, "w"), ("Leídas", 60, "center"), ("Insertadas", 75, "center"),
                                   ("Actualizadas", 85, "center"), ("Rechazadas", 80, "center"),
                                   ("Huella SHA-256", 180, "w")], alto=8)
         self.tabla.pack(fill="x")
-        ttk.Label(self, text="Bitácora (logs/automatizacion.log)", font=("Helvetica", 11, "bold")).pack(anchor="w",
+        ttk.Label(self, text="Bitácora (logs/automatizacion.log)", font=("Segoe UI", 11, "bold")).pack(anchor="w",
                                                                                                        pady=(10, 2))
-        self.txt = tk.Text(self, height=9, font=("Courier", 9), bg="#2E2117", fg="#E9D8B2")
+        self.txt = tk.Text(self, height=9, font=("Consolas", 9), bg="#2E2117", fg="#E9D8B2")
         self.txt.pack(fill="both", expand=True)
         self.refrescar()
 
@@ -116,10 +116,10 @@ class VistaReportes(ttk.Frame):
                 row=i // 3, column=i % 3, sticky="we", padx=3, pady=3, ipady=3)
         for c in range(3):
             g.columnconfigure(c, weight=1)
-        self.lbl = ttk.Label(self, font=("Helvetica", 10, "bold"))
+        self.lbl = ttk.Label(self, font=("Segoe UI", 10, "bold"))
         if rol not in ("GERENTE", "ADMINISTRADOR", "CONTADOR"):
             return
-        ttk.Label(self, text="Libros de análisis", font=("Helvetica", 11, "bold")).pack(anchor="w")
+        ttk.Label(self, text="Libros de análisis", font=("Segoe UI", 11, "bold")).pack(anchor="w")
         fin = an.fecha_maxima(self.conn)
         f = ttk.Frame(self)
         f.pack(anchor="w", pady=8)

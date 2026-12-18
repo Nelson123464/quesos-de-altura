@@ -53,7 +53,7 @@ class VistaPedidosWeb(ttk.Frame):
         boton(barra, "Ver comprobante", self.ver_comprobante, "primary-outline").pack(side="right")
         srv = ttk.Frame(self)
         srv.pack(fill="x", pady=(0, 6))
-        self.lbl_srv = ttk.Label(srv, font=("Helvetica", 9, "bold"))
+        self.lbl_srv = ttk.Label(srv, font=("Segoe UI", 9, "bold"))
         self.lbl_srv.pack(side="left")
         boton(srv, "Abrir portal web", self.abrir_portal, "info-outline").pack(side="right")
         self.btn_srv = boton(srv, "Iniciar servidor web", self.iniciar_servidor, "info")
