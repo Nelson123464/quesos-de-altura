@@ -46,7 +46,7 @@ def df_ventas(conn: sqlite3.Connection, desde, hasta, incluir_anuladas: bool = F
         FROM venta v JOIN tienda t ON t.id = v.id_tienda
         JOIN empleado e ON e.id = v.id_vendedor JOIN usuario u ON u.id = e.id_usuario
         JOIN cliente c ON c.id = v.id_cliente
-        WHERE v.fecha >= ? AND v.fecha < ? {filtro}""", conn, params=(d, h))
+        WHERE v.fecha >= ? AND v.fecha < ? {filtro} ORDER BY v.id""", conn, params=(d, h))
     df["fecha"] = pd.to_datetime(df["fecha"])
     df["margen"] = df["subtotal"] - df["costo_total"]
     return df
@@ -62,7 +62,7 @@ def df_detalle(conn: sqlite3.Connection, desde, hasta) -> pd.DataFrame:
         FROM venta_detalle d JOIN venta v ON v.id = d.id_venta
         JOIN tienda t ON t.id = v.id_tienda JOIN variante va ON va.id = d.id_variante
         JOIN producto p ON p.id = va.id_producto JOIN categoria c ON c.id = p.id_categoria
-        WHERE v.estado = 'EMITIDA' AND v.fecha >= ? AND v.fecha < ?""", conn, params=(d, h))
+        WHERE v.estado = 'EMITIDA' AND v.fecha >= ? AND v.fecha < ? ORDER BY v.id, d.id""", conn, params=(d, h))
     df["fecha"] = pd.to_datetime(df["fecha"])
     df["kg"] = df["cantidad"] * df["presentacion"].map(config.kg_por_unidad)
     df["margen"] = df["valor_venta"] - df["costo"]
@@ -150,7 +150,7 @@ def rotacion(conn: sqlite3.Connection, desde, hasta) -> pd.DataFrame:
                (SELECT MAX(m.fecha) FROM movimiento_inv m WHERE m.id_variante = va.id AND m.tipo = 'SALIDA_VENTA') AS ultima_venta
         FROM variante va JOIN producto p ON p.id = va.id_producto JOIN categoria c ON c.id = p.id_categoria
         LEFT JOIN stock s ON s.id_variante = va.id
-        WHERE va.activo = 1 AND c.linea <> 'Insumos' GROUP BY va.id""", conn)
+        WHERE va.activo = 1 AND c.linea <> 'Insumos' GROUP BY va.id, p.nombre, c.nombre""", conn)
     base["unidades"] = base["sku"].map(det).fillna(0).astype(int)
     base["venta_diaria"] = base["unidades"] / dias
     base["cobertura_dias"] = np.where(base["venta_diaria"] > 0, base["stock"] / base["venta_diaria"], np.inf)
@@ -189,7 +189,7 @@ def ranking_vendedores(conn: sqlite3.Connection, desde, hasta) -> pd.DataFrame:
     # La comisión se calcula por mes completo: se toman los meses que toca el rango.
     p_d, p_h = pd.Timestamp(desde).strftime("%Y-%m"), pd.Timestamp(hasta).strftime("%Y-%m")
     com = pd.read_sql("""SELECT id_empleado AS id_vendedor, SUM(total_comision) AS comision, SUM(bono) AS bono,
-                         SUM(bono > 0) AS meses_con_bono FROM comision_calc
+                         SUM(CASE WHEN bono > 0 THEN 1 ELSE 0 END) AS meses_con_bono FROM comision_calc
                          WHERE periodo BETWEEN ? AND ? GROUP BY id_empleado""", conn, params=(p_d, p_h))
     g = g.merge(com, on="id_vendedor", how="left").fillna(0)
     return g.sort_values("ventas", ascending=False).reset_index(drop=True).round(2)

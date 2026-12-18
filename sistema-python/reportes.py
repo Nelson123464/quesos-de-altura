@@ -248,7 +248,7 @@ def resumen_cajeros(conn: sqlite3.Connection, desde: str | None = None, hasta: s
         FROM venta v JOIN usuario u ON u.id = v.id_usuario JOIN rol r ON r.id = u.id_rol
         LEFT JOIN empleado e ON e.id_usuario = u.id LEFT JOIN tienda ti ON ti.id = u.id_tienda
         WHERE v.fecha >= ? AND v.fecha < date(?, '+1 day') {cond_t} {cond_u}
-        GROUP BY u.id ORDER BY total DESC""", (desde, hasta, *par_t, *par_u)).fetchall()
+        GROUP BY u.id, r.nombre, e.cargo, ti.nombre ORDER BY total DESC""", (desde, hasta, *par_t, *par_u)).fetchall()
     res = []
     for f in filas:
         d = dict(f)

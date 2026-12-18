@@ -139,10 +139,7 @@ def crear_base_demo(forzar: bool = False, ruta=None, fecha_fin: date | None = No
     ruta = ruta or config.DB_PATH
     config.asegurar_carpetas()
     if forzar:
-        for suf in ("", "-wal", "-shm"):
-            p = type(config.DB_PATH)(str(ruta) + suf)
-            if p.exists():
-                p.unlink()
+        db.borrar_base(ruta)
     conn = db.inicializar(ruta)
     if conn.execute("SELECT COUNT(*) FROM venta").fetchone()[0] > 0:
         return conn
@@ -174,7 +171,7 @@ def crear_base_demo(forzar: bool = False, ruta=None, fecha_fin: date | None = No
     # Cuenta de PRUEBA: mismo usuario «gerente», clave de demostración, solo lectura (sin ficha de empleado)
     sv.crear_usuario(conn, "gerente", "Gerente (cuenta de prueba)", config.CLAVE_PRUEBA, "GERENTE", "PUN",
                      solo_lectura=True)
-    tiendas = {r["codigo"]: r["id"] for r in conn.execute("SELECT id, codigo FROM tienda")}
+    tiendas = {r["codigo"]: r["id"] for r in conn.execute("SELECT id, codigo FROM tienda ORDER BY codigo")}
     planta, ferias = tiendas[config.TIENDA_PLANTA], tiendas[config.TIENDA_FERIAS]
     uid = {r["username"]: r["id"] for r in conn.execute("SELECT id, username FROM usuario WHERE solo_lectura = 0")}
     emp = {r["username"]: r["id"] for r in conn.execute(

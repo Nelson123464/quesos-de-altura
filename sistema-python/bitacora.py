@@ -78,9 +78,13 @@ def registrar(conn: sqlite3.Connection, modulo: str, accion: str, detalle: str =
            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
     try:
         if conn.execute("PRAGMA query_only").fetchone()[0]:
-            ruta = conn.execute("PRAGMA database_list").fetchone()[2]
-            if ruta:
-                aparte = sqlite3.connect(ruta, timeout=5)
+            import database
+            if database.es_pg(conn) or database._pg_pruebas():
+                aparte = database.conectar(database.origen(conn))     # conexión aparte con escritura
+            else:
+                ruta = conn.execute("PRAGMA database_list").fetchone()[2]
+                aparte = sqlite3.connect(ruta, timeout=5) if ruta else None
+            if aparte is not None:
                 try:
                     aparte.execute(sql, fila)
                     aparte.commit()

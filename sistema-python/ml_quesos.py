@@ -148,7 +148,7 @@ def _ventas_kg(conn: sqlite3.Connection, hasta: str | None = None) -> pd.DataFra
                         JOIN variante va ON va.id = vd.id_variante JOIN producto p ON p.id = va.id_producto
                         JOIN categoria cat ON cat.id = p.id_categoria
                         WHERE v.estado = 'EMITIDA' AND cat.linea IN ('{LINEAS[0]}', '{LINEAS[1]}')
-                        {"AND v.fecha < ?" if hasta else ""}""", conn,
+                        {"AND v.fecha < ?" if hasta else ""} ORDER BY v.id, vd.id""", conn,
                     params=(hasta,) if hasta else (), parse_dates=["fecha"])
     d["kg"] = d["cantidad"] * d["presentacion"].map(_kg)
     return d
@@ -263,7 +263,7 @@ def _calendario(dia: pd.Timestamp) -> dict:
 
 def _ventas_canal(conn: sqlite3.Connection) -> pd.DataFrame:
     d = _ventas_kg(conn)
-    cli = pd.read_sql("SELECT id AS id_cliente, tipo_doc FROM cliente", conn)
+    cli = pd.read_sql("SELECT id AS id_cliente, tipo_doc FROM cliente ORDER BY id", conn)
     d = d.merge(cli, on="id_cliente", how="left")
     d["canal"] = np.where(d["tipo_doc"].eq("RUC"), "Empresas", "Público")
     d["dia"] = d["fecha"].dt.normalize()
@@ -541,7 +541,7 @@ def segmentar_clientes(conn: sqlite3.Connection, k: int = 3, graficos: bool = Tr
     """
     d = _ventas_kg(conn)
     d = d[d["id_cliente"].notna()]
-    cli = pd.read_sql("SELECT id AS id_cliente, nombre, tipo_doc, segmento, ciudad FROM cliente WHERE tipo_doc <> '-'", conn)
+    cli = pd.read_sql("SELECT id AS id_cliente, nombre, tipo_doc, segmento, ciudad FROM cliente WHERE tipo_doc <> '-' ORDER BY id", conn)
     d = d[d["id_cliente"].isin(cli["id_cliente"])]
     meses = max(1.0, (d["fecha"].max() - d["fecha"].min()).days / 30.4)
     tickets = d.groupby(["id_cliente", "fecha"]).agg(kg=("kg", "sum"), monto=("importe", "sum")).reset_index()
@@ -617,7 +617,7 @@ def dataset_recompra(conn: sqlite3.Connection) -> pd.DataFrame:
     y target = 1 si el cliente compra en los VENTANA_RECOMPRA días siguientes.
     """
     d = _ventas_kg(conn)
-    cli = pd.read_sql("SELECT id AS id_cliente, tipo_doc FROM cliente WHERE tipo_doc <> '-'", conn)
+    cli = pd.read_sql("SELECT id AS id_cliente, tipo_doc FROM cliente WHERE tipo_doc <> '-' ORDER BY id", conn)
     d = d[d["id_cliente"].isin(cli["id_cliente"])]
     v = d.groupby(["id_cliente", "fecha", "tienda"]).agg(total=("importe", "sum"), kg=("kg", "sum"),
                                                          kg_azul=("kg", lambda s: s[d.loc[s.index, "linea"] == config.LINEA_AZUL].sum())
@@ -755,7 +755,7 @@ def lista_campana(conn: sqlite3.Connection, rec: dict, pct: float = 0.20) -> pd.
     p = rec["puntajes"]
     ult = p[p["corte"] == p["corte"].max()].sort_values(LOGISTICA, ascending=False)
     ult = ult.head(max(1, int(round(pct * len(ult)))))
-    cli = pd.read_sql("SELECT id AS id_cliente, nombre, nro_doc, telefono, segmento FROM cliente", conn)
+    cli = pd.read_sql("SELECT id AS id_cliente, nombre, nro_doc, telefono, segmento FROM cliente ORDER BY id", conn)
     out = ult.merge(cli, on="id_cliente", how="left")
     out["probabilidad_%"] = (100 * out[LOGISTICA]).round(1)
     return out[["nombre", "nro_doc", "telefono", "segmento", "probabilidad_%"]]
@@ -853,8 +853,8 @@ def main():
     ap = argparse.ArgumentParser(description="Machine Learning sobre Quesos de Altura S.A.C. (Semana 16)")
     ap.add_argument("accion", choices=["auditar", "demanda", "segmentos", "recompra", "todo"])
     a = ap.parse_args()
-    conn = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)     # solo lectura
-    conn.row_factory = sqlite3.Row
+    import database
+    conn = database.conectar_lectura()                                     # solo lectura (SQLite o nube)
     if a.accion == "auditar":
         aud = auditar_datos(conn)
         for k, v in aud["cifras"].items():

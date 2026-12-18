@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import mimetypes
 import re
 import threading
@@ -207,8 +208,16 @@ class Manejador(BaseHTTPRequestHandler):
         self._archivo(destino)
 
     # ------------------------------------------------------------ API
+    def _ip(self) -> str:
+        """IP del visitante (en la nube, la que informa el proxy; si no, la de la conexión)."""
+        if config.WEB.get("detras_de_proxy"):
+            reenviada = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+            if reenviada:
+                return reenviada
+        return self.client_address[0]
+
     def _api(self, conn, metodo: str, ruta: str, query: dict):
-        ip = self.client_address[0]
+        ip = self._ip()
         if metodo == "GET" and ruta == "/api/salud":
             return {"ok": True, "servicio": "Quesos de Altura", "hora": db.ahora()}
         if metodo == "GET" and ruta == "/api/empresa":
@@ -627,6 +636,8 @@ def main() -> None:
     p.add_argument("--puerto", type=int, default=config.WEB["puerto"])
     p.add_argument("--red", action="store_true", help="aceptar conexiones de otros equipos de la red local")
     a = p.parse_args()
+    if os.environ.get("PORT"):          # en la nube: escuchar en todas las interfaces, en el puerto asignado
+        a.red = True
     s = crear_servidor(a.puerto, a.red)
     print(f"Servidor de Quesos de Altura en http://127.0.0.1:{a.puerto}/portal/  (Ctrl + C para detener)")
     if a.red:

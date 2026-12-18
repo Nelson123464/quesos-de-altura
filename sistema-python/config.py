@@ -16,6 +16,7 @@ Los parámetros técnicos y de precios vienen del modelo financiero del proyecto
 from __future__ import annotations
 
 import math
+import os
 from datetime import date
 from pathlib import Path
 
@@ -32,6 +33,34 @@ COMPROBANTES_DIR = BASE_DIR / "comprobantes"  # representación impresa y XML
 LOGS_DIR = BASE_DIR / "logs"
 
 DB_PATH = DATA_DIR / "quesos_altura.db"
+
+
+def _url_base_nube() -> str | None:
+    """
+    Base de datos en la nube (PostgreSQL). Si está configurada, el panel y el portal la usan en lugar del archivo
+    SQLite local, y ya no hace falta que una computadora quede encendida.
+    Se lee, en este orden, de la variable de entorno QUESOS_DB_URL o del archivo data/base_nube.txt (una línea:
+    postgresql://usuario:clave@servidor:5432/base). data/ no se sube a GitHub: la contraseña nunca queda en el código.
+    """
+    url = os.environ.get("QUESOS_DB_URL", "").strip()
+    if not url:
+        archivo = DATA_DIR / "base_nube.txt"
+        if archivo.exists():
+            url = archivo.read_text(encoding="utf-8").strip()
+    return url or None
+
+
+DATABASE_URL = _url_base_nube()
+
+
+def base_existe() -> bool:
+    """Hay una base con la que trabajar: la de la nube (si está configurada) o el archivo local."""
+    return bool(DATABASE_URL) or DB_PATH.exists()
+
+
+def descripcion_base() -> str:
+    """Texto para la barra de estado (nunca muestra la dirección: lleva la contraseña)."""
+    return "nube (PostgreSQL)" if DATABASE_URL else DB_PATH.name
 
 
 def asegurar_carpetas() -> None:
@@ -103,11 +132,16 @@ PLAN = {
 }
 # Servidor web (servidor_web.py): API y portal que conectan la página web con esta base de datos
 WEB = {
-    "puerto": 8765,
-    # Sitios que pueden llamar a la API desde el navegador (CORS). Agregue aquí el dominio definitivo.
+    # En la nube el proveedor asigna el puerto en la variable PORT; en la laptop se usa 8765.
+    "puerto": int(os.environ.get("PORT") or 8765),
+    # Sitios que pueden llamar a la API desde el navegador (CORS). Agregue aquí el dominio definitivo, o en la nube
+    # la variable QUESOS_ORIGENES (separados por comas).
     "origenes": ["https://quesos-de-altura.lovable.app", "https://www.quesosdealtura.com.pe",
-                 "https://quesosdealtura.com.pe", "http://localhost", "http://127.0.0.1"],
+                 "https://quesosdealtura.com.pe", "http://localhost", "http://127.0.0.1"]
+                + [o.strip() for o in os.environ.get("QUESOS_ORIGENES", "").split(",") if o.strip()],
     "intentos_login": 5,           # intentos fallidos permitidos por IP cada 10 minutos
+    # En la nube el servidor está detrás de un proxy: la IP real del visitante llega en X-Forwarded-For.
+    "detras_de_proxy": os.environ.get("QUESOS_PROXY") == "1",
 }
 WEB_DIR = BASE_DIR / "web" / "portal"
 # Quién puede confirmar o rechazar pedidos web (la cuenta de prueba solo mira)

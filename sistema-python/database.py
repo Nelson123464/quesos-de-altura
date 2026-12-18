@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import secrets
 import sqlite3
 from contextlib import contextmanager
@@ -533,9 +534,83 @@ def modo_solo_lectura(conn: sqlite3.Connection, activo: bool) -> None:
     """
     Activa o desactiva el modo de solo lectura de la conexión (PRAGMA query_only).
     Con query_only = ON, SQLite rechaza cualquier INSERT, UPDATE o DELETE: la cuenta de prueba
-    no puede modificar nada aunque un botón quede habilitado por error.
+    no puede modificar nada aunque un botón quede habilitado por error. En PostgreSQL equivale a
+    default_transaction_read_only (motor_pg lo traduce).
     """
     conn.execute(f"PRAGMA query_only = {'ON' if activo else 'OFF'}")
+
+
+# ---------------------------------------------------------------------------
+# Motor: archivo SQLite local o PostgreSQL en la nube
+# ---------------------------------------------------------------------------
+def es_postgres(origen) -> bool:
+    return str(origen or "").startswith(("postgres://", "postgresql://"))
+
+
+def es_pg(conn) -> bool:
+    """True si la conexión es a PostgreSQL (base en la nube)."""
+    return getattr(conn, "motor", "sqlite") == "postgresql"
+
+
+def _pg_pruebas() -> str | None:
+    """Solo para verificar el sistema: QUESOS_PG_PRUEBAS hace que cada archivo .db de las pruebas sea un esquema de
+    un PostgreSQL de prueba (así las mismas pruebas automáticas corren sobre los dos motores)."""
+    return os.environ.get("QUESOS_PG_PRUEBAS") or None
+
+
+def origen_por_defecto():
+    return config.DATABASE_URL or config.DB_PATH
+
+
+def origen(conn) -> str:
+    """Dirección de la base que usa una conexión (ruta del archivo o URL de PostgreSQL)."""
+    if es_pg(conn):
+        return conn.origen if not conn.esquema else f"{conn.origen}#{conn.esquema}"
+    for fila in conn.execute("PRAGMA database_list"):
+        if fila[1] == "main" and fila[2]:
+            return fila[2]
+    return str(config.DB_PATH)
+
+
+def _abrir_pg(origen_bd, solo_lectura=False):
+    import motor_pg
+    texto = str(origen_bd)
+    if es_postgres(texto):
+        url, _, esquema = texto.partition("#")
+        return motor_pg.conectar(url, esquema or None, solo_lectura)
+    return motor_pg.conectar(_pg_pruebas(), motor_pg.esquema_para(Path(texto).resolve()), solo_lectura)
+
+
+def conectar_lectura(origen_bd=None):
+    """Conexión de SOLO LECTURA (modelos de Machine Learning, bitácora de la cuenta de prueba)."""
+    origen_bd = origen_bd or origen_por_defecto()
+    if es_postgres(origen_bd) or _pg_pruebas():
+        return _abrir_pg(origen_bd, solo_lectura=True)
+    conn = sqlite3.connect(f"file:{origen_bd}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def borrar_base(origen_bd=None) -> None:
+    """Elimina la base (reinicio de la demostración). En una base real de la nube exige QUESOS_PERMITIR_BORRAR=1."""
+    origen_bd = origen_bd or origen_por_defecto()
+    import motor_pg
+    if es_postgres(origen_bd):
+        if os.environ.get("QUESOS_PERMITIR_BORRAR") != "1":
+            raise ErrorNegocio("Por seguridad no se borra la base de la nube (defina QUESOS_PERMITIR_BORRAR=1).")
+        conn = motor_pg.conectar(str(origen_bd).partition("#")[0])
+        tablas = [f[0] for f in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = current_schema()")]
+        if tablas:
+            conn.execute("DROP TABLE IF EXISTS " + ", ".join(tablas) + " CASCADE")
+        conn.close()
+        return
+    if _pg_pruebas():
+        motor_pg.borrar_esquema(_pg_pruebas(), motor_pg.esquema_para(Path(str(origen_bd)).resolve()))
+        return
+    for suf in ("", "-wal", "-shm"):
+        p = Path(str(origen_bd) + suf)
+        if p.exists():
+            p.unlink()
 
 
 class Conexion(sqlite3.Connection):
@@ -553,7 +628,10 @@ def conectar(ruta: Path | str | None = None) -> sqlite3.Connection:
     * Las fechas se guardan como texto ISO (YYYY-MM-DD HH:MM:SS); no se usa
       PARSE_DECLTYPES, cuyos adaptadores están obsoletos desde Python 3.12.
     """
-    ruta = Path(ruta) if ruta else config.DB_PATH
+    ruta = ruta or origen_por_defecto()
+    if es_postgres(ruta) or _pg_pruebas():
+        return _abrir_pg(ruta)
+    ruta = Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(ruta, isolation_level=None, factory=Conexion)
     conn.row_factory = sqlite3.Row
@@ -561,6 +639,9 @@ def conectar(ruta: Path | str | None = None) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA synchronous = NORMAL")
     return conn
+
+
+_nivel_savepoint = 0
 
 
 @contextmanager
@@ -573,10 +654,21 @@ def transaccion(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
 
     Si cualquier instrucción falla, se hace ROLLBACK y no queda ningún registro parcial.
     BEGIN IMMEDIATE reserva la escritura desde el inicio (evita choques entre dos cajas).
-    Si ya hay una transacción abierta (llamada anidada), se reutiliza.
+    Si ya hay una transacción abierta (llamada anidada), se usa un SAVEPOINT: si el bloque interno falla, solo se
+    deshace lo suyo y la transacción exterior puede continuar (igual en SQLite y en PostgreSQL).
     """
     if conn.in_transaction:
-        yield conn
+        global _nivel_savepoint
+        _nivel_savepoint += 1
+        nombre = f"sp_{_nivel_savepoint}"
+        conn.execute(f"SAVEPOINT {nombre}")
+        try:
+            yield conn
+            conn.execute(f"RELEASE SAVEPOINT {nombre}")
+        except Exception:
+            conn.execute(f"ROLLBACK TO SAVEPOINT {nombre}")
+            conn.execute(f"RELEASE SAVEPOINT {nombre}")
+            raise
         return
     if conn.execute("PRAGMA query_only").fetchone()[0]:
         raise ErrorNegocio(MENSAJE_SOLO_LECTURA)
@@ -591,12 +683,16 @@ def transaccion(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
 
 def crear_esquema(conn: sqlite3.Connection) -> None:
     """Crea todas las tablas, índices y triggers (idempotente)."""
-    conn.executescript(ESQUEMA_SQL)
+    if es_pg(conn):
+        import motor_pg
+        motor_pg.crear_esquema(conn, ESQUEMA_SQL)
+    else:
+        conn.executescript(ESQUEMA_SQL)
     _migrar(conn)
 
 
 def _columnas(conn: sqlite3.Connection, tabla: str) -> set[str]:
-    return {f[1] for f in conn.execute(f"PRAGMA table_info({tabla})")}
+    return {f[1] for f in conn.execute(f"PRAGMA table_info({tabla})")}       # motor_pg responde este PRAGMA
 
 
 def _migrar(conn: sqlite3.Connection) -> None:

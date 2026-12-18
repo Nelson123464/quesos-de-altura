@@ -181,6 +181,14 @@ Reglas: partición **temporal** (se entrena con ene–jul y se evalúa con ago�
 anterior, comparación obligatoria con una línea base y semilla fija 2026. Los pedidos de empresas son grandes y casi
 al azar: ahí ningún modelo baja mucho el error, y el sistema lo dice. Diciembre no tiene historia (11 meses de datos).
 
+## Base de datos en la nube (sin depender de una computadora encendida)
+
+El sistema funciona con el archivo local SQLite (`data/quesos_altura.db`) o con **PostgreSQL en la nube**. Si existe
+`data/base_nube.txt` (o la variable `QUESOS_DB_URL`) con una dirección `postgresql://…`, el panel y el portal usan esa
+base: varias PCs comparten los mismos datos y el portal web puede publicarse en un servicio que está siempre
+encendido. `python migrar_a_nube.py` copia la base actual y verifica la copia. Pasos completos, velocidad esperada y
+seguridad en **[NUBE.md](NUBE.md)**.
+
 ## Estructura
 
 | Archivo | Responsabilidad |
@@ -199,9 +207,10 @@ al azar: ahí ningún modelo baja mucho el error, y el sistema lo dice. Diciembr
 | `reportes.py` | Reportes de gestión en PDF (reportlab) y Excel: turno, cajeros, ventas, cierre, inventario, bitácora |
 | `envios.py` | Correo con adjuntos (SMTP, clave cifrada, borrador .eml de respaldo) y copia verificada a USB |
 | `web/portal/` | Portal de clientes y personal (HTML, CSS y JavaScript sin dependencias; `gestion.js` = funciones del panel) |
+| `motor_pg.py` / `migrar_a_nube.py` | PostgreSQL en la nube con la misma interfaz que SQLite; copia verificada de la base local a la nube |
 | `ml_quesos.py` / `ml_excel.py` / `ml_pdf.py` | Machine Learning (Semana 16): auditoría, kilos y leche, segmentos k-means, recompra, historial, libro Excel con fórmulas e informe PDF |
 | `ui/tema.py` | Identidad visual del panel: tema «quesos» con los colores del logo, logo en la cabecera y en el inicio de sesión |
-| `tests/` | 78 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB, permisos del portal y ML) |
+| `tests/` | 78 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB, permisos del portal y ML); corren igual sobre SQLite y PostgreSQL |
 
 Carpetas de trabajo: `entrada/`, `procesados/`, `errores/` (rechazos con motivo), `reportes/`, `comprobantes/`, `logs/`.
 

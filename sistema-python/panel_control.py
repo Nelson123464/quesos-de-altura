@@ -579,13 +579,17 @@ class PanelControl:
 
     def abrir_sistema(self):
         """Abre la aplicación ERP/POS en su propio proceso: el panel sigue disponible al mismo tiempo."""
-        if not config.DB_PATH.exists():
+        if not config.base_existe():
             messagebox.showinfo("Sistema", "Primero cree la base de datos con «Reiniciar BD de demostración».")
             return
         subprocess.Popen([sys.executable, str(BASE / "main.py")], cwd=BASE)
         self.escribir("Sistema ERP/POS abierto en otra ventana: cada usuario ingresa con su clave o código de acceso.\n", "ok")
 
     def reiniciar(self):
+        if config.DATABASE_URL:
+            messagebox.showinfo("Reiniciar BD", "La base está en la nube y tiene los datos reales de la empresa: "
+                                                "no se reinicia con datos de demostración.")
+            return
         if messagebox.askyesno("Reiniciar BD", "Se borrará la base de datos y se volverá a generar la de demostración "
                                                "(enero–noviembre de 2026). ¿Continuar?"):
             self.desde.set("")
@@ -642,7 +646,7 @@ def main() -> None:
         import getpass
         import services as sv
         clave = a.clave or getpass.getpass("Clave del gerente: ")
-        if config.DB_PATH.exists():
+        if config.base_existe():
             conn = _conn()
             u = sv.autenticar(conn, "gerente", clave)
             conn.close()
@@ -652,7 +656,7 @@ def main() -> None:
             print("Acceso denegado: el flujo completo solo lo ejecuta el gerente (la cuenta de prueba no modifica).")
             sys.exit(2)
         sys.exit(0 if flujo_completo() else 1)
-    if not config.DB_PATH.exists():
+    if not config.base_existe():
         print("Creando base de datos de demostración (unos segundos)...")
         import semilla
         semilla.crear_base_demo(forzar=True, verbose=False).close()

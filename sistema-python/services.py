@@ -384,7 +384,7 @@ def buscar_productos(conn: sqlite3.Connection, texto: str, id_tienda: int) -> li
         LEFT JOIN stock s ON s.id_variante = v.id AND s.id_tienda = ?
         WHERE p.activo = 1 AND c.linea <> 'Insumos'
           AND (p.nombre LIKE ? OR p.codigo LIKE ? OR v.sku LIKE ? OR c.nombre LIKE ?)
-        GROUP BY p.id ORDER BY p.nombre""", (id_tienda, t, t, t, t)).fetchall()
+        GROUP BY p.id, c.nombre ORDER BY p.nombre""", (id_tienda, t, t, t, t)).fetchall()
 
 
 def variantes_de_producto(conn: sqlite3.Connection, id_producto: int, id_tienda: int) -> list[sqlite3.Row]:

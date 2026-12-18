@@ -20,7 +20,9 @@ def main() -> None:
     config.asegurar_carpetas()
 
     import semilla
-    if args.reset or not config.DB_PATH.exists():
+    if args.reset and config.DATABASE_URL:
+        print("La base está en la nube: no se reinicia con datos de demostración.")
+    elif args.reset or not config.base_existe():
         print("Creando base de datos de demostración (unos segundos)...")
         semilla.crear_base_demo(forzar=True, verbose=False).close()
 
