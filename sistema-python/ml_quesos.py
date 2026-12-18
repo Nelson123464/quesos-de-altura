@@ -33,7 +33,7 @@ import json
 import sqlite3
 import warnings
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import matplotlib
@@ -57,14 +57,47 @@ import config  # noqa: E402
 import database as db  # noqa: E402
 
 SEMILLA = 2026
-CORTE_DEMANDA = pd.Timestamp("2026-08-01")      # se entrena con ene–jul 2026; se evalúa ago–nov 2026 (120 días)
-CORTE_RECOMPRA = pd.Timestamp("2026-07-01")     # cortes de entrenamiento mar–jun; de prueba jul–oct
+# Las particiones NO son fechas fijas: se recalculan con los datos que tenga la base, para que el sistema se ajuste
+# solo a medida que se registran más meses. Con la base de demostración (ene–nov 2026) dan: demanda se entrena con
+# ene–jul y se evalúa con ago–nov; recompra se entrena con los cortes mar–jun y se evalúa con jul–oct.
+MESES_PRUEBA_DEMANDA = 4         # últimos meses que se reservan para evaluar el pronóstico
+CORTES_PRUEBA_RECOMPRA = 4       # últimos cortes mensuales que se reservan para evaluar la recompra
+MESES_HISTORIA_RECOMPRA = 2      # meses de historia mínima antes del primer corte de recompra
 VENTANA_RECOMPRA = 30                           # ¿comprará en los próximos 30 días?
 LINEAS = [config.LINEA_BASE, config.LINEA_AZUL]
 MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Set", "Oct", "Nov", "Dic"]
 LITROS_POR_KG = config.LITROS_LECHE_POR_KG
 # Paleta de la marca (logo): corteza, queso, lago, pasto, piedra
 CORTEZA, QUESO, LAGO, PASTO, PIEDRA, TINTA = "#8A5A2B", "#D9A21B", "#2E6E95", "#4E7D3A", "#B9AE9C", "#3B2A1E"
+
+
+
+def corte_demanda(ultimo_dia: pd.Timestamp) -> pd.Timestamp:
+    """Primer día del mes que queda MESES_PRUEBA_DEMANDA − 1 meses antes del último mes con datos."""
+    return (pd.Timestamp(ultimo_dia).to_period("M") - (MESES_PRUEBA_DEMANDA - 1)).to_timestamp()
+
+
+# Diccionario de variables: si se agrega una variable al modelo, se describe aquí y aparece en el informe PDF
+DESCRIPCION_VARIABLES = {
+    "rezago_7": "kg vendidos el mismo día de la semana anterior",
+    "media_7": "promedio de kg de los 7 días anteriores",
+    "media_28": "promedio de kg de los 28 días anteriores (es también la línea base)",
+    "mismo_dia_4sem": "promedio del mismo día de la semana en las 4 semanas anteriores",
+    "sabado": "1 si es sábado", "domingo": "1 si es domingo",
+    "dia_feria": "1 si el stand de ferias abre (fines de semana, Candelaria, Fiestas Patrias, Semana de Puno)",
+    "fiesta_puno": "1 en Candelaria (1–15 feb), Fiestas Patrias (26–29 jul) y Semana de Puno (1–7 nov)",
+    "invierno": "1 en junio, julio y agosto (temporada turística)",
+    "local_ferias": "1 si la serie es el punto de ferias", "canal_empresas": "1 si la serie son ventas con factura (RUC)",
+    "feria_en_ferias": "día de feria × punto de ferias", "domingo_planta": "domingo × tienda de planta",
+    "sabado_planta": "sábado × tienda de planta", "domingo_empresas": "domingo × canal empresas",
+    "kg_por_compra": "kg promedio por compra del cliente", "ticket_promedio": "monto promedio por compra (S/)",
+    "pct_piezas_1kg": "% de unidades compradas en pieza de 1 kg", "compras_por_mes": "compras promedio por mes",
+    "pct_azul": "% de kg comprados de queso azul", "es_empresa": "1 si el cliente tiene RUC",
+    "recencia_dias": "días desde la última compra hasta el corte", "antiguedad_dias": "días desde la primera compra",
+    "compras_30d": "compras en los 30 días previos al corte", "compras_90d": "compras en los 90 días previos al corte",
+    "compras_total": "compras desde que es cliente", "monto_90d": "monto comprado en los 90 días previos (S/)",
+    "pct_ferias": "% de sus compras hechas en el punto de ferias",
+}
 
 # Carpeta de gráficos (la vista la cambia a una carpeta temporal para la cuenta de prueba, que no genera archivos)
 CARPETA_FIGURAS: Path | None = None
@@ -311,7 +344,8 @@ def modelos_demanda() -> dict:
 
 def entrenar_demanda(conn: sqlite3.Connection, graficos: bool = True) -> ResultadoDemanda:
     p = dataset_demanda(conn)
-    tr, te = p[p["dia"] < CORTE_DEMANDA], p[p["dia"] >= CORTE_DEMANDA]
+    corte = corte_demanda(p["dia"].max())
+    tr, te = p[p["dia"] < corte], p[p["dia"] >= corte]
     X_tr, y_tr, X_te, y_te = tr[VARIABLES_DEMANDA], tr["kg"], te[VARIABLES_DEMANDA], te["kg"]
     pred = te[["dia", "tienda", "canal", "kg"]].copy()
     # Línea base ingenua: promedio de los últimos 28 días (lo que haría el maestro quesero con su cuaderno)
@@ -348,6 +382,9 @@ def entrenar_demanda(conn: sqlite3.Connection, graficos: bool = True) -> Resulta
     met.attrs["por_serie"] = por_serie
     met.attrs["dias_prueba"] = int(pred["dia"].nunique())
     met.attrs["semanal"] = sem
+    met.attrs["corte"] = corte
+    met.attrs["periodo_entrenamiento"] = (tr["dia"].min().date(), tr["dia"].max().date())
+    met.attrs["periodo_prueba"] = (te["dia"].min().date(), te["dia"].max().date())
     r = ResultadoDemanda(met, pred, importancia, [float(x) for x in red.loss_curve_], estacionalidad_recuperada(conn),
                          arquitectura_red=f"{len(VARIABLES_DEMANDA)} entradas → 16 ReLU → 8 ReLU → 1 salida "
                                           f"({sum(c.size for c in red.coefs_) + sum(b.size for b in red.intercepts_)} "
@@ -399,7 +436,7 @@ def _figuras_demanda(r: ResultadoDemanda, tr) -> dict:
         ax.plot(s["semana"], s[BASE], color=PIEDRA, lw=1.4, ls="-.", label="Línea base")
         ax.plot(s["semana"], s["Red neuronal (MLP)"], color=QUESO, lw=2.2, ls="--", label="Red neuronal")
         ax.plot(s["semana"], s["Bosque aleatorio"], color=LAGO, lw=1.6, ls=":", label="Bosque aleatorio")
-        ax.axvline(CORTE_DEMANDA, color="#777", lw=1, ls="--")
+        ax.axvline(r.metricas.attrs["corte"], color="#777", lw=1, ls="--")
         _estilo(ax, f"{NOMBRE_SERIE[(t, c)]}: kg por semana")
         ax.set_ylabel("kg")
     axes[0].legend(ncol=5, fontsize=8, loc="upper left", frameon=False)
@@ -586,7 +623,8 @@ def dataset_recompra(conn: sqlite3.Connection) -> pd.DataFrame:
                                                          kg_azul=("kg", lambda s: s[d.loc[s.index, "linea"] == config.LINEA_AZUL].sum())
                                                          ).reset_index().merge(cli, on="id_cliente")
     fin = v["fecha"].max().normalize()
-    cortes = pd.date_range("2026-03-01", fin - timedelta(days=VENTANA_RECOMPRA), freq="MS")
+    inicio = (v["fecha"].min().to_period("M") + MESES_HISTORIA_RECOMPRA).to_timestamp()
+    cortes = pd.date_range(inicio, fin - timedelta(days=VENTANA_RECOMPRA), freq="MS")
     filas = []
     for corte in cortes:
         antes = v[v["fecha"] < corte]
@@ -615,7 +653,9 @@ LOGISTICA = "Regresión logística"
 
 def entrenar_recompra(conn: sqlite3.Connection, graficos: bool = True) -> dict:
     p = dataset_recompra(conn)
-    tr, te = p[p["corte"] < CORTE_RECOMPRA], p[p["corte"] >= CORTE_RECOMPRA]
+    cortes = sorted(p["corte"].unique())
+    corte = pd.Timestamp(cortes[-CORTES_PRUEBA_RECOMPRA]) if len(cortes) > CORTES_PRUEBA_RECOMPRA else pd.Timestamp(cortes[-1])
+    tr, te = p[p["corte"] < corte], p[p["corte"] >= corte]
     y_tr, y_te = tr["compra_proximos_30d"], te["compra_proximos_30d"]
     puntajes = te[["corte", "id_cliente", "compra_proximos_30d"]].copy()
     puntajes[REGLA] = te["compras_90d"] - te["recencia_dias"] / 1000      # sin entrenar: más compras recientes = más probable
@@ -664,7 +704,9 @@ def entrenar_recompra(conn: sqlite3.Connection, graficos: bool = True) -> dict:
     deciles = dec.groupby("decil").agg(clientes=("id_cliente", "size"), compran=("compra_proximos_30d", "sum"),
                                        prob_media=(LOGISTICA, "mean")).reset_index()
     out = {"dataset": p, "metricas": met, "coeficientes": coef, "deciles": deciles, "puntajes": puntajes,
-           "n_train": len(tr), "n_test": len(te), "cortes_train": tr["corte"].nunique(), "cortes_test": te["corte"].nunique()}
+           "n_train": len(tr), "n_test": len(te), "cortes_train": tr["corte"].nunique(), "cortes_test": te["corte"].nunique(),
+           "periodo_entrenamiento": (tr["corte"].min().date(), tr["corte"].max().date()),
+           "periodo_prueba": (te["corte"].min().date(), te["corte"].max().date())}
     if graficos:
         fig, ax = plt.subplots(figsize=(7.5, 4.2))
         acum = deciles["compran"].cumsum() / deciles["compran"].sum() * 100
@@ -726,6 +768,54 @@ def margen_promedio_cliente(conn: sqlite3.Connection) -> float:
 
 
 # =============================================================================== TODO Y EXPORTAR
+VERSION_MODELO = "1.0 · S16"      # súbala al cambiar variables o modelos: queda en el historial y en el informe PDF
+
+
+def resumen_corrida(r: dict) -> dict:
+    """Una fila del historial: qué datos se usaron, con cuántas variables y qué tan bien salió cada escenario."""
+    dem, seg, rec, c = r["demanda"], r["segmentos"], r["recompra"], r["auditoria"]["cifras"]
+    m = dem.metricas.set_index("Modelo")
+    mejor = mejor_modelo(dem)
+    auc = rec["metricas"].set_index("Modelo")["AUC"]
+    return {"fecha": datetime.now().strftime("%Y-%m-%d %H:%M"), "version": VERSION_MODELO,
+            "datos_desde": c["fecha_min"], "datos_hasta": c["fecha_max"], "ventas": c["ventas"],
+            "clientes": seg["total"], "variables_demanda": len(VARIABLES_DEMANDA),
+            "variables_segmentos": len(VARIABLES_SEGMENTO), "variables_recompra": len(VARIABLES_RECOMPRA),
+            "mejor_modelo": mejor, "mae_mejor": round(float(m.loc[mejor, "MAE"]), 3),
+            "mae_base": round(float(m.loc[BASE, "MAE"]), 3),
+            "mejora_pct": round(float(m.loc[mejor, "Mejora_vs_base_%"]), 1) if mejor != BASE else 0.0,
+            "ari_segmentos": round(seg["ari"], 3), "auc_recompra": round(float(auc[LOGISTICA]), 3),
+            "litros_semana": round(float(r["pronostico"].groupby("semana")["litros_leche"].sum().mean()), 0)}
+
+
+def _ruta_historial() -> Path:
+    return config.REPORTES_DIR / "ml" / "historial_ml.json"
+
+
+def leer_historial() -> list[dict]:
+    ruta = _ruta_historial()
+    try:
+        return json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else []
+    except (OSError, ValueError):
+        return []
+
+
+def registrar_corrida(r: dict) -> list[dict]:
+    """
+    Agrega la corrida al historial (archivo JSON en reportes/ml, NO en la base de datos). Así se ve cómo cambian los
+    resultados cuando llegan más meses de datos o se agregan variables. Corridas idénticas no se repiten.
+    """
+    h = leer_historial()
+    fila = resumen_corrida(r)
+    clave = lambda x: {k: v for k, v in x.items() if k != "fecha"}  # noqa: E731
+    if not h or clave(h[-1]) != clave(fila):
+        h.append(fila)
+        ruta = _ruta_historial()
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_text(json.dumps(h, ensure_ascii=False, indent=1), encoding="utf-8")
+    return h
+
+
 def ejecutar_todo(conn: sqlite3.Connection, graficos: bool = True) -> dict:
     aud = auditar_datos(conn)
     dem = entrenar_demanda(conn, graficos)

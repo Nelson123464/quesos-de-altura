@@ -30,7 +30,7 @@ Doble clic en **`INICIAR_PANEL.bat`** (carpeta `PYTHON APLICADO`) o:
 ```bash
 pip install -r requirements.txt
 python database.py --reset              # crea data/quesos_altura.db (ene–nov 2026, semilla 2026)
-python -m unittest discover -s tests -v # 75 pruebas
+python -m unittest discover -s tests -v # 78 pruebas
 python main.py                          # abre el sistema (inicio de sesión por rol)
 python panel_control.py                 # panel técnico del gerente (base de datos, pruebas, lotes)
 ```
@@ -171,6 +171,12 @@ Menú **Analítica predictiva (ML)** (gerente, administrador y contador; la cuen
 python ml_quesos.py auditar | demanda | segmentos | recompra | todo   # «todo» genera reportes/QuesosAltura_ML_Semana16.xlsx
 ```
 
+Botón **Informe PDF**: descarga `reportes/Analitica_predictiva_AAAAMMDD_HHMM.pdf` con resumen ejecutivo, auditoría,
+los tres escenarios con gráficos y notas de interpretación, las variables de cada modelo y el **historial de
+entrenamientos** (`reportes/ml/historial_ml.json`). El sistema está en desarrollo: las particiones se recalculan
+solas con cada mes nuevo de datos, y para agregar una variable basta con sumarla a `VARIABLES_*`, describirla en
+`DESCRIPCION_VARIABLES` y subir `VERSION_MODELO`; el historial muestra si mejoró.
+
 Reglas: partición **temporal** (se entrena con ene–jul y se evalúa con ago–nov), variables solo con información
 anterior, comparación obligatoria con una línea base y semilla fija 2026. Los pedidos de empresas son grandes y casi
 al azar: ahí ningún modelo baja mucho el error, y el sistema lo dice. Diciembre no tiene historia (11 meses de datos).
@@ -193,9 +199,9 @@ al azar: ahí ningún modelo baja mucho el error, y el sistema lo dice. Diciembr
 | `reportes.py` | Reportes de gestión en PDF (reportlab) y Excel: turno, cajeros, ventas, cierre, inventario, bitácora |
 | `envios.py` | Correo con adjuntos (SMTP, clave cifrada, borrador .eml de respaldo) y copia verificada a USB |
 | `web/portal/` | Portal de clientes y personal (HTML, CSS y JavaScript sin dependencias; `gestion.js` = funciones del panel) |
-| `ml_quesos.py` / `ml_excel.py` | Machine Learning (Semana 16): auditoría de datos, kilos y leche, segmentos k-means, recompra y libro Excel con fórmulas |
+| `ml_quesos.py` / `ml_excel.py` / `ml_pdf.py` | Machine Learning (Semana 16): auditoría, kilos y leche, segmentos k-means, recompra, historial, libro Excel con fórmulas e informe PDF |
 | `ui/tema.py` | Identidad visual del panel: tema «quesos» con los colores del logo, logo en la cabecera y en el inicio de sesión |
-| `tests/` | 75 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB, permisos del portal y ML) |
+| `tests/` | 78 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB, permisos del portal y ML) |
 
 Carpetas de trabajo: `entrada/`, `procesados/`, `errores/` (rechazos con motivo), `reportes/`, `comprobantes/`, `logs/`.
 
