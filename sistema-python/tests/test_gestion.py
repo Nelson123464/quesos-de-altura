@@ -292,6 +292,7 @@ class TestCajas(ConCarpetas):
         d = rp.detalle_turno(self.conn, id_t)
         self.assertEqual((d["turno"]["abierto_por"], d["turno"]["cerrado_por"]), ("Gerente Prueba", "Gerente Prueba"))
 
+    @unittest.skipIf(db._pg_pruebas(), "migración de archivos SQLite antiguos (no aplica a PostgreSQL)")
     def test_base_antigua_se_actualiza_sola(self):
         """Una base creada antes de las cajas (sin columnas nuevas) se migra al abrirla."""
         ruta = self.dir / "antigua.db"

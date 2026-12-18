@@ -28,8 +28,8 @@ class TestML(unittest.TestCase):
         ruta = cls.dir / "demo.db"
         semilla.crear_base_demo(forzar=True, ruta=ruta, verbose=False).close()
         # conexión de SOLO LECTURA: si algún código del módulo intentara escribir, SQLite lanzaría un error
-        cls.conn = sqlite3.connect(f"file:{ruta}?mode=ro", uri=True)
-        cls.conn.row_factory = sqlite3.Row
+        import database
+        cls.conn = database.conectar_lectura(ruta)
         ml.CARPETA_FIGURAS = cls.dir / "graficos"
         cls.reportes_antes, config.REPORTES_DIR = config.REPORTES_DIR, cls.dir / "reportes"
         cls.panel = ml.dataset_demanda(cls.conn)
