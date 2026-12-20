@@ -427,5 +427,26 @@ class TestPortalGestion(BaseWeb):
         self.assertEqual(st, 401, "el código anterior deja de servir")
 
 
+class TestIndicadoresPanel(BaseTemporal):
+    def test_indicadores_del_panel_de_control(self):
+        # Los recuadros del panel de control: deben leerse igual en SQLite y en PostgreSQL
+        import panel_control as pc
+        sv.registrar_venta(self.conn, id_tienda=self.t, id_usuario=self.u, id_vendedor=self.v,
+                           items=[{"id_variante": 1, "cantidad": 2}], pagos={"EFECTIVO": 140.0})
+        ruta = self.dir / "prueba.db"
+        original = pc._conn
+        pc._conn = lambda: db.inicializar(ruta)
+        try:
+            k = pc.indicadores()
+        finally:
+            pc._conn = original
+        self.assertEqual(k["tickets"], 1)
+        self.assertEqual(k["ventas"], 135.0)
+        leche = self.conn.execute("SELECT SUM(s.cantidad) FROM stock s JOIN variante v ON v.id = s.id_variante "
+                                  "WHERE v.sku = 'INS-LECHE'").fetchone()[0]
+        self.assertEqual((k["leche"], k["leche_min"]), (leche, 1), "litros de leche y su mínimo")
+        self.assertIsInstance(k["criticos"], list)
+
+
 if __name__ == "__main__":
     unittest.main()
