@@ -446,6 +446,41 @@ class TestIndicadoresPanel(BaseTemporal):
                                   "WHERE v.sku = 'INS-LECHE'").fetchone()[0]
         self.assertEqual((k["leche"], k["leche_min"]), (leche, 1), "litros de leche y su mínimo")
         self.assertIsInstance(k["criticos"], list)
+        self.assertIn("QPA001-1KG-CLASICO", k["skus"])
+        self.assertNotIn("INS-LECHE", k["skus"], "los insumos no se producen ni se transfieren desde el panel")
+
+    def test_totales_sumados_en_la_base_coinciden_con_el_dashboard(self):
+        import analytics as an
+        sv.registrar_venta(self.conn, id_tienda=self.t, id_usuario=self.u, id_vendedor=self.v,
+                           items=[{"id_variante": 1, "cantidad": 2}, {"id_variante": 2, "cantidad": 1}],
+                           pagos={"EFECTIVO": 300.0})
+        sv.registrar_venta(self.conn, id_tienda=self.t, id_usuario=self.u, id_vendedor=self.v,
+                           items=[{"id_variante": 1, "cantidad": 1}], pagos={"YAPE_PLIN": 67.5})
+        fin = an.fecha_maxima(self.conn)
+        rapido = an.kpis_periodo(self.conn, fin.replace(day=1), fin)
+        completo = an.kpis(self.conn, fin.replace(day=1), fin)["actual"]
+        self.assertAlmostEqual(rapido.pop("kg"), completo.pop("kg"), delta=0.1)   # el kg exacto puede redondear distinto
+        self.assertEqual(rapido, completo)
+        rapido = an.kpis_periodo(self.conn, fin.replace(day=1), fin)
+        self.assertEqual((rapido["tickets"], rapido["kg"]), (2, 3.5))
+
+
+class TestHuellaEsquema(BaseTemporal):
+    def test_estructura_se_revisa_solo_si_cambia(self):
+        # En la nube revisar la estructura son ~100 consultas (>12 s): solo se hace si cambió la versión
+        from unittest import mock
+        ruta = self.dir / "prueba.db"
+        db.inicializar(ruta).close()                     # deja guardada la huella
+        with mock.patch.object(db, "crear_esquema", wraps=db.crear_esquema) as revisar:
+            db.inicializar(ruta).close()
+            self.assertEqual(revisar.call_count, 0, "misma versión: no se revisa")
+            with mock.patch.object(db, "huella_esquema", return_value="version-nueva"):
+                db.inicializar(ruta).close()
+            self.assertEqual(revisar.call_count, 1, "versión distinta: se revisa")
+            db.inicializar(ruta).close()
+            self.assertEqual(revisar.call_count, 2)
+            db.inicializar(ruta).close()
+            self.assertEqual(revisar.call_count, 2)
 
 
 if __name__ == "__main__":

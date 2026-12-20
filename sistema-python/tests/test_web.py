@@ -75,6 +75,22 @@ class TestServidorWeb(BaseWeb):
         n = self.conn.execute("SELECT COUNT(*) FROM bitacora WHERE accion = 'LOGIN_FALLIDO'").fetchone()[0]
         self.assertEqual(n, 1, "el intento fallido del personal queda en la bitácora")
 
+    def test_conexiones_reutilizadas_no_heredan_la_sesion_anterior(self):
+        # En la nube el portal reutiliza la conexión de la petición anterior: no debe arrastrar su usuario
+        # ni el modo de solo lectura de la cuenta de prueba
+        st, r, _ = self.llamar("/api/login", {"tipo": "personal", "usuario": "gerente", "clave": "gerente123"})
+        self.assertEqual((st, r["perfil"]["solo_lectura"]), (200, True))
+        st, _, _ = self.llamar("/api/personal/pedidos", token=r["token"])
+        self.assertEqual(st, 200)
+        for i in range(3):                       # escrituras justo después: deben funcionar
+            st, r2, _ = self.llamar("/api/clientes/registro", {"doc": f"4567891{i}", "nombre": f"Cliente {i}",
+                                                               "clave": "queso123", "telefono": "987654321"})
+            self.assertEqual(st, 200, r2)
+        if db.es_pg(self.conn):
+            self.assertGreaterEqual(len(self.srv.reserva._libres), 1, "las conexiones se guardan para reutilizarse")
+        else:
+            self.assertEqual(self.srv.reserva._libres, [], "con SQLite cada petición usa su propia conexión")
+
     def test_head_responde_sin_cuerpo(self):
         # El servicio en la nube consulta con HEAD si el portal ya despertó: debe responder 200, no 501
         for ruta in ("/portal/", "/api/salud"):
