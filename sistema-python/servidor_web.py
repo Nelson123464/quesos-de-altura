@@ -108,7 +108,8 @@ class Manejador(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self._cabeceras_cors()
         self.end_headers()
-        self.wfile.write(cuerpo)
+        if not getattr(self, "_solo_cabeceras", False):
+            self.wfile.write(cuerpo)
 
     def _archivo(self, ruta: Path, tipo: str | None = None, descarga: str | None = None, datos: bytes | None = None):
         contenido = datos if datos is not None else ruta.read_bytes()
@@ -121,10 +122,11 @@ class Manejador(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
         self._cabeceras_cors()
         self.end_headers()
-        self.wfile.write(contenido)
+        if not getattr(self, "_solo_cabeceras", False):
+            self.wfile.write(contenido)
 
     def log_message(self, formato, *args):   # registro breve en consola
-        print(f"[{self.log_date_time_string()}] {self.address_string()} {formato % args}")
+        print(f"[{self.log_date_time_string()}] {self.address_string()} {formato % args}", flush=True)
 
     # ------------------------------------------------------------ entrada
     def _cuerpo(self) -> dict:
@@ -166,6 +168,14 @@ class Manejador(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self._atender("GET")
+
+    def do_HEAD(self):
+        """Como GET pero sin cuerpo: el servicio en la nube lo usa para saber si el portal ya está listo."""
+        self._solo_cabeceras = True
+        try:
+            self._atender("GET")
+        finally:
+            self._solo_cabeceras = False
 
     def do_POST(self):
         self._atender("POST")
@@ -240,6 +250,9 @@ class Manejador(BaseHTTPRequestHandler):
             if _bloqueado(ip):
                 raise ErrorHTTP(429, "Demasiados intentos fallidos. Espere 10 minutos e intente de nuevo.")
             b = self._cuerpo()
+            if b.get("tipo") != "personal" and not str(b.get("doc", "")).strip().isdigit():
+                # Los clientes ingresan con DNI o RUC (solo números): un usuario como «gerente» es del personal.
+                b = {"tipo": "personal", "usuario": b.get("doc", ""), "clave": b.get("clave", "")}
             if b.get("tipo") == "personal":
                 u = sv.autenticar(conn, b.get("usuario", ""), b.get("clave", ""))
                 token = sw.crear_sesion(conn, "PERSONAL", id_usuario=u["id"]) if u else None
