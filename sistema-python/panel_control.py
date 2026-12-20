@@ -171,8 +171,10 @@ def indicadores() -> dict:
             return {}
         fin = an.fecha_maxima(conn)
         k = an.kpis(conn, fin.replace(day=1), fin)["actual"]
-        leche = conn.execute("""SELECT COALESCE(SUM(s.cantidad), 0), v.stock_minimo FROM variante v
-                                LEFT JOIN stock s ON s.id_variante = v.id WHERE v.sku = 'INS-LECHE'""").fetchone()
+        # dos subconsultas: válido en SQLite y en PostgreSQL (este exige GROUP BY si se mezcla SUM con otra columna)
+        leche = conn.execute("""SELECT COALESCE((SELECT SUM(s.cantidad) FROM stock s JOIN variante v ON v.id = s.id_variante
+                                                 WHERE v.sku = 'INS-LECHE'), 0),
+                                       COALESCE((SELECT stock_minimo FROM variante WHERE sku = 'INS-LECHE'), 0)""").fetchone()
         criticos = conn.execute("""
             SELECT v.sku, t.codigo, s.cantidad, v.stock_minimo FROM stock s JOIN variante v ON v.id = s.id_variante
             JOIN tienda t ON t.id = s.id_tienda WHERE v.activo = 1 AND s.cantidad <= v.stock_minimo

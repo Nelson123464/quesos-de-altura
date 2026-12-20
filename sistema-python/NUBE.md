@@ -9,7 +9,7 @@ de recibir pedidos y nadie más puede usar el panel. Con esta guía:
 | **Portal web** (`servidor_web.py`) | Un servicio web en la nube, con dirección https propia |
 | **Panel de escritorio** | Cualquier PC de la empresa con internet: todas ven los mismos datos al mismo tiempo |
 
-El código ya funciona con los dos motores: las 80 pruebas automáticas pasan en SQLite y en PostgreSQL, y la copia de la
+El código ya funciona con los dos motores: las 81 pruebas automáticas pasan en SQLite y en PostgreSQL, y la copia de la
 base actual a PostgreSQL se verificó tabla por tabla (mismo total de ventas, stock y kardex).
 
 > **Importante:** las cuentas en los servicios las crea el dueño de la empresa. La contraseña de la base de datos
