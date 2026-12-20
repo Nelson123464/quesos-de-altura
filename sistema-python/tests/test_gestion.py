@@ -457,13 +457,32 @@ class TestIndicadoresPanel(BaseTemporal):
         sv.registrar_venta(self.conn, id_tienda=self.t, id_usuario=self.u, id_vendedor=self.v,
                            items=[{"id_variante": 1, "cantidad": 1}], pagos={"YAPE_PLIN": 67.5})
         fin = an.fecha_maxima(self.conn)
-        rapido = an.kpis_periodo(self.conn, fin.replace(day=1), fin)
-        completo = an.kpis(self.conn, fin.replace(day=1), fin)["actual"]
-        self.assertAlmostEqual(rapido.pop("kg"), completo.pop("kg"), delta=0.1)   # el kg exacto puede redondear distinto
-        self.assertEqual(rapido, completo)
-        rapido = an.kpis_periodo(self.conn, fin.replace(day=1), fin)
+        d, h = fin.replace(day=1), fin
+        rapido = an.kpis_periodo(self.conn, d, h)
+        v, det = an.df_ventas(self.conn, d, h), an.df_detalle(self.conn, d, h)   # el cálculo fila por fila
+        self.assertEqual(rapido["tickets"], len(v))
+        self.assertAlmostEqual(rapido["ventas"], round(float(v["total"].sum()), 2), places=2)
+        self.assertAlmostEqual(rapido["margen"], round(float(v["subtotal"].sum() - v["costo_total"].sum()), 2), places=2)
+        self.assertAlmostEqual(rapido["kg"], float(det["kg"].sum()), delta=0.1)
+        self.assertEqual(an.kpis(self.conn, d, h)["actual"], rapido)
         self.assertEqual((rapido["tickets"], rapido["kg"]), (2, 3.5))
 
+    def test_lectura_en_bloque_da_los_mismos_resultados(self):
+        # El dashboard descarga la historia una vez y filtra en memoria: debe dar lo mismo que consultar cada vez
+        import analytics as an
+        import pandas as pd
+        sv.registrar_venta(self.conn, id_tienda=self.t, id_usuario=self.u, id_vendedor=self.v,
+                           items=[{"id_variante": 1, "cantidad": 2}], pagos={"EFECTIVO": 140.0})
+        fin = an.fecha_maxima(self.conn)
+        rangos = [(fin.replace(day=1), fin), (fin, fin), (fin.replace(day=1) - pd.DateOffset(months=1), fin)]
+        normal = [(an.df_ventas(self.conn, d, h), an.df_detalle(self.conn, d, h),
+                   an.serie_temporal(self.conn, d, h, "D")) for d, h in rangos]
+        with an.en_bloque(self.conn):
+            en_bloque = [(an.df_ventas(self.conn, d, h), an.df_detalle(self.conn, d, h),
+                          an.serie_temporal(self.conn, d, h, "D")) for d, h in rangos]
+        for a, b in zip(normal, en_bloque):
+            for x, y in zip(a, b):
+                pd.testing.assert_frame_equal(x.reset_index(drop=True), y.reset_index(drop=True), check_dtype=False)
 
 class TestHuellaEsquema(BaseTemporal):
     def test_estructura_se_revisa_solo_si_cambia(self):
@@ -481,6 +500,23 @@ class TestHuellaEsquema(BaseTemporal):
             self.assertEqual(revisar.call_count, 2)
             db.inicializar(ruta).close()
             self.assertEqual(revisar.call_count, 2)
+
+
+class TestReconexion(BaseTemporal):
+    def test_conexion_cortada_se_recupera_sola(self):
+        # Si la red se corta (wifi, laptop suspendida), el sistema vuelve a conectar sin reiniciarlo
+        if not db.es_pg(self.conn):
+            self.skipTest("solo aplica a la base en la nube (PostgreSQL)")
+        conn = db.conectar(self.dir / "prueba.db")
+        try:
+            conn._pg.close()                                                   # simula el corte
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM variante").fetchone()[0], 9, "la lectura se repite")
+            self.assertFalse(conn._pg.closed, "quedó una conexión nueva")
+            conn._pg.close()
+            conn.execute("UPDATE variante SET stock_minimo = 3 WHERE id = 1")   # escribir después del corte funciona
+            self.assertEqual(conn.execute("SELECT stock_minimo FROM variante WHERE id = 1").fetchone()[0], 3)
+        finally:
+            conn.close()
 
 
 if __name__ == "__main__":
