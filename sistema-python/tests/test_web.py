@@ -65,6 +65,23 @@ class BaseWeb(BaseTemporal):
 
 
 class TestServidorWeb(BaseWeb):
+    def test_personal_entra_aunque_este_marcada_la_pestana_cliente(self):
+        # La pestaña «Soy cliente» viene marcada: un usuario del personal (no es DNI/RUC) igual debe entrar
+        st, r, _ = self.llamar("/api/login", {"tipo": "cliente", "doc": "gerente", "clave": "Real#Prueba26"})
+        self.assertEqual(st, 200, r)
+        self.assertEqual((r["perfil"]["tipo"], r["perfil"]["rol"], r["perfil"]["solo_lectura"]), ("PERSONAL", "GERENTE", False))
+        st, r, _ = self.llamar("/api/login", {"tipo": "cliente", "doc": "gerente", "clave": "equivocada"})
+        self.assertEqual(st, 401)
+        n = self.conn.execute("SELECT COUNT(*) FROM bitacora WHERE accion = 'LOGIN_FALLIDO'").fetchone()[0]
+        self.assertEqual(n, 1, "el intento fallido del personal queda en la bitácora")
+
+    def test_head_responde_sin_cuerpo(self):
+        # El servicio en la nube consulta con HEAD si el portal ya despertó: debe responder 200, no 501
+        for ruta in ("/portal/", "/api/salud"):
+            req = urllib.request.Request(self.base + ruta, method="HEAD")
+            with urllib.request.urlopen(req, timeout=10) as r:
+                self.assertEqual((r.status, r.read()), (200, b""), ruta)
+
     def test_catalogo_y_portal(self):
         st, datos, _ = self.llamar("/api/catalogo")
         self.assertEqual(st, 200)

@@ -137,8 +137,10 @@ class TestReportes(ConCarpetas):
         self.assertEqual(caj[0]["username"], "cajero")
         self.assertEqual(caj[0]["ventas"], 1)
         self.assertAlmostEqual(caj[0]["pago_EFECTIVO"], 135.0)
-        import pypdf
-        texto = "".join(pg.extract_text() for pg in pypdf.PdfReader(io.BytesIO(rp.pdf_turno(self.conn, self.turno))).pages)
+        import pypdfium2 as pdfium          # ya está en requirements.txt (vista previa de PDF)
+        doc = pdfium.PdfDocument(rp.pdf_turno(self.conn, self.turno))
+        texto = "".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+        doc.close()
         self.assertIn("Cajero Prueba", texto)
         self.assertIn("CIERRE DE CAJA", texto)
 
