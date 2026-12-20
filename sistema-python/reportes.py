@@ -199,7 +199,11 @@ def movimientos(conn: sqlite3.Connection, desde: str | None = None, hasta: str |
                COALESCE(c.nombre, 'Caja') AS caja, ur.nombre AS responsable,
                COALESCE(um.nombre, CASE m.tipo WHEN 'APERTURA' THEN ua.nombre WHEN 'CIERRE' THEN uz.nombre END,
                         ur.nombre) AS registro,
-               t.efectivo_teorico, t.efectivo_contado, t.diferencia, t.justificacion, t.estado
+               t.efectivo_teorico, t.efectivo_contado, t.diferencia, t.justificacion, t.estado,
+               CASE WHEN m.tipo = 'CIERRE' THEN (SELECT COUNT(*) FROM venta v
+                     WHERE v.id_turno = t.id AND v.estado = 'EMITIDA') END AS n_ventas_turno,
+               CASE WHEN m.tipo = 'CIERRE' THEN (SELECT COALESCE(SUM(v.total), 0) FROM venta v
+                     WHERE v.id_turno = t.id AND v.estado = 'EMITIDA') END AS total_ventas_turno
         FROM movimiento_caja m JOIN turno_caja t ON t.id = m.id_turno JOIN tienda ti ON ti.id = t.id_tienda
         LEFT JOIN caja c ON c.id = t.id_caja JOIN usuario ur ON ur.id = t.id_usuario
         LEFT JOIN usuario um ON um.id = m.id_usuario LEFT JOIN usuario ua ON ua.id = t.id_abierto_por
@@ -215,8 +219,7 @@ def movimientos(conn: sqlite3.Connection, desde: str | None = None, hasta: str |
         elif d["tipo"] == "CIERRE":
             dif = d["diferencia"] or 0
             res_txt = "cuadra" if abs(dif) < 0.01 else ("SOBRANTE" if dif > 0 else "FALTANTE")
-            ventas = conn.execute("SELECT COUNT(*), COALESCE(SUM(total), 0) FROM venta WHERE id_turno = ? "
-                                  "AND estado = 'EMITIDA'", (d["turno"],)).fetchone()
+            ventas = (d.pop("n_ventas_turno"), d.pop("total_ventas_turno"))   # ya vienen en la misma consulta
             d["detalle"] = (f"{ventas[0]} venta(s) por {soles(ventas[1])} · teórico {soles(d['efectivo_teorico'])}"
                             f" · contado {soles(d['efectivo_contado'])} · {res_txt} {soles(dif)}"
                             + (f" · {d['justificacion']}" if d["justificacion"] else ""))

@@ -14,6 +14,8 @@ Equivalencias con lo visto en Excel (Semanas 1–5):
 from __future__ import annotations
 
 import sqlite3
+import threading
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
 import numpy as np
@@ -35,8 +37,49 @@ def fecha_maxima(conn: sqlite3.Connection) -> date:
     return datetime.strptime(f[:10], "%Y-%m-%d").date() if f else date.today()
 
 
+_bloque = threading.local()
+
+
+@contextmanager
+def en_bloque(conn):
+    """
+    Mientras dura el bloque, df_ventas y df_detalle descargan la historia UNA sola vez y cada llamada filtra en
+    memoria. El dashboard pide ventas de varios rangos (periodo, año anterior, comparativo, RFM…): con la base en
+    la nube eran 11 viajes con descargas; así son 2. Fuera del bloque todo funciona igual que siempre.
+    """
+    anterior = getattr(_bloque, "datos", None)
+    _bloque.datos = {"conn": conn}
+    try:
+        yield
+    finally:
+        _bloque.datos = anterior
+
+
+def _de_bloque(conn, clave: str, cargar):
+    datos = getattr(_bloque, "datos", None)
+    if not datos or datos["conn"] is not conn:
+        return None
+    if clave not in datos:
+        datos[clave] = cargar()
+    return datos[clave]
+
+
+def _filtrar(df: pd.DataFrame, d: str, h: str) -> pd.DataFrame:
+    m = (df["fecha"] >= pd.Timestamp(d)) & (df["fecha"] < pd.Timestamp(h))
+    return df[m].reset_index(drop=True).copy()
+
+
 def df_ventas(conn: sqlite3.Connection, desde, hasta, incluir_anuladas: bool = False) -> pd.DataFrame:
     """Una fila por venta (ticket) con tienda, vendedor, cliente y margen."""
+    d, h = _rango(desde, hasta)
+    todo = _de_bloque(conn, "ventas", lambda: _df_ventas_sql(conn, "1900-01-01", "2999-12-31", True))
+    if todo is not None:
+        df = _filtrar(todo, d, h)
+        return df if incluir_anuladas else df[df["estado"] == "EMITIDA"].reset_index(drop=True)
+    return _df_ventas_sql(conn, desde, hasta, incluir_anuladas)
+
+
+def _df_ventas_sql(conn: sqlite3.Connection, desde, hasta, incluir_anuladas: bool = False) -> pd.DataFrame:
     d, h = _rango(desde, hasta)
     filtro = "" if incluir_anuladas else "AND v.estado = 'EMITIDA'"
     df = pd.read_sql(f"""
@@ -54,6 +97,13 @@ def df_ventas(conn: sqlite3.Connection, desde, hasta, incluir_anuladas: bool = F
 
 def df_detalle(conn: sqlite3.Connection, desde, hasta) -> pd.DataFrame:
     """Una fila por línea vendida con producto, categoría, presentación, variedad, kilos y margen."""
+    todo = _de_bloque(conn, "detalle", lambda: _df_detalle_sql(conn, "1900-01-01", "2999-12-31"))
+    if todo is not None:
+        return _filtrar(todo, *_rango(desde, hasta))
+    return _df_detalle_sql(conn, desde, hasta)
+
+
+def _df_detalle_sql(conn: sqlite3.Connection, desde, hasta) -> pd.DataFrame:
     d, h = _rango(desde, hasta)
     df = pd.read_sql("""
         SELECT v.fecha, t.nombre AS tienda, p.codigo, p.nombre AS producto, c.nombre AS categoria, c.linea,
@@ -69,58 +119,69 @@ def df_detalle(conn: sqlite3.Connection, desde, hasta) -> pd.DataFrame:
     return df
 
 
+def _totales(conn: sqlite3.Connection, rangos: list[tuple]) -> list[dict]:
+    """
+    Indicadores de varios periodos [(desde, hasta), ...] sumados en la base, en DOS consultas en total.
+
+    Con la base en la nube cada viaje cuesta ~0.15 s y cada fila descargada también: antes se bajaban todas las
+    ventas de cada periodo para sumarlas en la PC. Mismas tablas, uniones y filtros que df_ventas/df_detalle.
+    """
+    from decimal import ROUND_HALF_UP, Decimal
+    limites = [_rango(d, h) for d, h in rangos]
+    casos = " ".join(f"WHEN v.fecha >= ? AND v.fecha < ? THEN {i}" for i in range(len(limites)))
+    par_casos = [x for lim in limites for x in lim]
+    minimo, maximo = min(d for d, _ in limites), max(h for _, h in limites)
+    filas = conn.execute(f"""
+        SELECT CASE {casos} END AS periodo, COUNT(*), COALESCE(SUM(v.total), 0), COALESCE(SUM(v.subtotal), 0),
+               COALESCE(SUM(v.costo_total), 0), COALESCE(SUM(v.igv), 0)
+        FROM venta v JOIN tienda t ON t.id = v.id_tienda
+        JOIN empleado e ON e.id = v.id_vendedor JOIN usuario u ON u.id = e.id_usuario
+        JOIN cliente c ON c.id = v.id_cliente
+        WHERE v.estado = 'EMITIDA' AND v.fecha >= ? AND v.fecha < ? GROUP BY 1""",
+        (*par_casos, minimo, maximo)).fetchall()
+    kilos = conn.execute(f"""
+        SELECT CASE {casos} END AS periodo, va.presentacion, SUM(d.cantidad)
+        FROM venta_detalle d JOIN venta v ON v.id = d.id_venta
+        JOIN tienda t ON t.id = v.id_tienda JOIN variante va ON va.id = d.id_variante
+        JOIN producto p ON p.id = va.id_producto JOIN categoria c ON c.id = p.id_categoria
+        WHERE v.estado = 'EMITIDA' AND v.fecha >= ? AND v.fecha < ? GROUP BY 1, 2""",
+        (*par_casos, minimo, maximo)).fetchall()
+    kg = [Decimal(0)] * len(limites)
+    for per, pres, q in kilos:
+        if per is not None:
+            kg[int(per)] += Decimal(str(q or 0)) * Decimal(str(config.kg_por_unidad(pres)))
+    res = [{"ventas": 0.0, "base": 0.0, "igv": 0.0, "kg": 0.0, "tickets": 0, "ticket_promedio": 0.0,
+            "margen": 0.0, "margen_pct": 0.0} for _ in limites]
+    for per, n, ventas, base, costo, igv in filas:
+        if per is None:
+            continue
+        ventas, base, costo, n = float(ventas), float(base), float(costo), int(n)
+        res[int(per)].update({"ventas": round(ventas, 2), "base": round(base, 2), "igv": round(float(igv), 2),
+                              "tickets": n, "ticket_promedio": round(ventas / n, 2) if n else 0.0,
+                              "margen": round(base - costo, 2),
+                              "margen_pct": round((base - costo) / base * 100, 1) if base else 0.0})
+    for i, r in enumerate(res):                  # kilos exactos: sin el ruido de sumar decimales
+        r["kg"] = float(kg[i].quantize(Decimal("0.1"), ROUND_HALF_UP))
+    return res
+
+
+def kpis_periodo(conn: sqlite3.Connection, desde, hasta) -> dict:
+    """Indicadores de un solo periodo (los mismos de kpis()["actual"]), sumados en la base."""
+    return _totales(conn, [(desde, hasta)])[0]
+
+
 def kpis(conn: sqlite3.Connection, desde, hasta) -> dict:
     """Indicadores del periodo y su variación frente al periodo anterior de igual duración."""
     d0, h0 = pd.Timestamp(desde), pd.Timestamp(hasta)
     dias = (h0 - d0).days + 1
     prev_h = d0 - pd.Timedelta(days=1)
     prev_d = prev_h - pd.Timedelta(days=dias - 1)
-
-    def calc(a, b):
-        v = df_ventas(conn, a, b)
-        ventas, base, costo = v["total"].sum(), v["subtotal"].sum(), v["costo_total"].sum()
-        kg = df_detalle(conn, a, b)["kg"].sum()
-        return {"ventas": round(float(ventas), 2), "base": round(float(base), 2), "igv": round(float(v["igv"].sum()), 2),
-                "kg": round(float(kg), 1),
-                "tickets": int(len(v)), "ticket_promedio": round(float(ventas) / len(v), 2) if len(v) else 0.0,
-                "margen": round(float(base - costo), 2),
-                "margen_pct": round(float((base - costo) / base * 100), 1) if base else 0.0}
-
-    act, ant = calc(d0, h0), calc(prev_d, prev_h)
+    act, ant = _totales(conn, [(d0, h0), (prev_d, prev_h)])
     var = {k: (round((act[k] - ant[k]) / ant[k] * 100, 1) if ant[k] else None) for k in act}
     stock_critico = conn.execute("""SELECT COUNT(*) FROM stock s JOIN variante v ON v.id = s.id_variante
                                     WHERE v.activo = 1 AND s.cantidad <= v.stock_minimo""").fetchone()[0]
     return {"actual": act, "anterior": ant, "variacion": var, "stock_critico": stock_critico,
             "periodo": (d0.date(), h0.date()), "periodo_anterior": (prev_d.date(), prev_h.date())}
-
-
-def kpis_periodo(conn: sqlite3.Connection, desde, hasta) -> dict:
-    """
-    Los mismos indicadores que kpis()["actual"], pero sumados en la base: solo viajan los totales.
-
-    Con la base en la nube cada fila descargada cuesta: kpis() trae todas las ventas de dos periodos para sumarlas
-    en la PC. Aquí la base devuelve dos filas pequeñas. Mismas tablas, uniones y filtros que df_ventas/df_detalle.
-    """
-    d, h = _rango(desde, hasta)
-    n, ventas, base, costo, igv = conn.execute("""
-        SELECT COUNT(*), COALESCE(SUM(v.total), 0), COALESCE(SUM(v.subtotal), 0), COALESCE(SUM(v.costo_total), 0),
-               COALESCE(SUM(v.igv), 0)
-        FROM venta v JOIN tienda t ON t.id = v.id_tienda
-        JOIN empleado e ON e.id = v.id_vendedor JOIN usuario u ON u.id = e.id_usuario
-        JOIN cliente c ON c.id = v.id_cliente
-        WHERE v.fecha >= ? AND v.fecha < ? AND v.estado = 'EMITIDA'""", (d, h)).fetchone()
-    from decimal import ROUND_HALF_UP, Decimal
-    kg = sum(Decimal(str(q or 0)) * Decimal(str(config.kg_por_unidad(pres))) for pres, q in conn.execute("""
-        SELECT va.presentacion, SUM(d.cantidad)
-        FROM venta_detalle d JOIN venta v ON v.id = d.id_venta
-        JOIN tienda t ON t.id = v.id_tienda JOIN variante va ON va.id = d.id_variante
-        JOIN producto p ON p.id = va.id_producto JOIN categoria c ON c.id = p.id_categoria
-        WHERE v.estado = 'EMITIDA' AND v.fecha >= ? AND v.fecha < ? GROUP BY va.presentacion""", (d, h)))
-    ventas, base, costo = float(ventas), float(base), float(costo)
-    kg = float(Decimal(kg).quantize(Decimal("0.1"), ROUND_HALF_UP))    # exacto: sin el ruido de sumar decimales
-    return {"ventas": round(ventas, 2), "base": round(base, 2), "igv": round(float(igv), 2), "kg": kg,
-            "tickets": int(n), "ticket_promedio": round(ventas / n, 2) if n else 0.0,
-            "margen": round(base - costo, 2), "margen_pct": round((base - costo) / base * 100, 1) if base else 0.0}
 
 
 def serie_temporal(conn: sqlite3.Connection, desde, hasta, nivel: str = "D") -> pd.DataFrame:

@@ -67,7 +67,9 @@ def accion_reiniciar_bd() -> str:
 def accion_conteo_tablas() -> str:
     import database as db
     conn = _conn()
-    lineas = [f"{t:<20}{conn.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0]:>10,}" for t in db.TABLAS]
+    # una sola consulta para todas las tablas (antes una por tabla: ~35 viajes a la nube)
+    fila = conn.execute("SELECT " + ", ".join(f"(SELECT COUNT(*) FROM {t})" for t in db.TABLAS)).fetchone()
+    lineas = [f"{t:<20}{n:>10,}" for t, n in zip(db.TABLAS, fila)]
     conn.close()
     return "Filas por tabla:\n" + "\n".join(lineas)
 

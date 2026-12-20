@@ -219,6 +219,9 @@ class _CursorFijo:
         pass
 
 
+_ES_LECTURA = re.compile(r"\s*(SELECT|WITH|SHOW|BEGIN)\b(?!.*\b(INSERT|UPDATE|DELETE)\b)", re.I | re.S)
+
+
 class CursorPG:
     def __init__(self, conexion: "ConexionPG"):
         self._cx = conexion
@@ -242,8 +245,22 @@ class CursorPG:
         tabla_id, sincronizar = self._cx._insercion(q)
         if tabla_id and not re.search(r"\bRETURNING\b", q, re.I):
             q += " RETURNING id"
+        libre = self._cx._pg.info.transaction_status == TransactionStatus.IDLE
         try:
             self._cur.execute(q, parametros if con_param else None)
+        except psycopg.OperationalError as exc:
+            # Conexión cortada (wifi, laptop suspendida, reinicio de la nube): se vuelve a conectar. Una lectura
+            # fuera de una transacción se repite sola; una escritura no (podría haberse guardado), se informa.
+            if not (self._cx._pg.closed or self._cx._pg.broken):
+                raise _convertir_error(exc) from exc
+            self._cx._reconectar()
+            self._cur = self._cx._pg.cursor()
+            if not (libre and _ES_LECTURA.match(q)):
+                raise _convertir_error(exc) from exc
+            try:
+                self._cur.execute(q, parametros if con_param else None)
+            except psycopg.Error as exc2:
+                raise _convertir_error(exc2) from exc2
         except psycopg.Error as exc:
             raise _convertir_error(exc) from exc
         self.lastrowid = None
@@ -312,8 +329,17 @@ class ConexionPG:
         self.sesion: dict | None = None          # quién opera (ver bitacora.fijar_sesion)
         self.row_factory = None                  # compatibilidad: las filas ya se leen por nombre
         self._solo_lectura = False
+        self._abrir()
+        self._tablas_id: set[str] | None = None
+        if solo_lectura:
+            self.fijar_solo_lectura(True)
+
+    def _abrir(self) -> None:
+        """Abre la conexión y fija la zona horaria y el esquema (también al reconectar)."""
         try:
-            self._pg = psycopg.connect(url, autocommit=True, row_factory=_fabrica_filas, connect_timeout=15)
+            # keepalives: si la red se cae, la conexión muerta se detecta en ~1 min en vez de quedar colgada
+            self._pg = psycopg.connect(self.origen, autocommit=True, row_factory=_fabrica_filas, connect_timeout=15,
+                                       keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3)
         except psycopg.Error as exc:
             raise sqlite3.OperationalError(f"No se pudo conectar a la base en la nube: {exc}") from exc
         _configurar_tipos(self._pg)
@@ -321,15 +347,24 @@ class ConexionPG:
             self._pg.execute(f"SET TIME ZONE '{ZONA_HORARIA}'")
         except pgerr.InvalidParameterValue:      # servidor sin base de zonas horarias: Perú es UTC−5 todo el año
             self._pg.execute("SET TIME ZONE INTERVAL '-05:00' HOUR TO MINUTE")
-        if esquema:
-            self._pg.execute(f'CREATE SCHEMA IF NOT EXISTS "{esquema}"')
-            self._pg.execute(f'SET search_path TO "{esquema}", public')
-        self._tablas_id: set[str] | None = None
-        if solo_lectura:
+        if self.esquema:
+            self._pg.execute(f'CREATE SCHEMA IF NOT EXISTS "{self.esquema}"')
+            self._pg.execute(f'SET search_path TO "{self.esquema}", public')
+
+    def _reconectar(self) -> None:
+        """Vuelve a conectar tras un corte, conservando el modo de solo lectura de la cuenta de prueba."""
+        try:
+            self._pg.close()
+        except Exception:  # noqa: BLE001
+            pass
+        self._abrir()
+        if self._solo_lectura:
             self.fijar_solo_lectura(True)
 
     # --- interfaz sqlite3
     def cursor(self) -> CursorPG:
+        if self._pg.closed:                      # se cortó antes: se reconecta antes de enviar nada
+            self._reconectar()
         return CursorPG(self)
 
     def execute(self, sql: str, parametros=()):

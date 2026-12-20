@@ -540,15 +540,25 @@ def cajas(conn: sqlite3.Connection, id_tienda: int | None = None) -> list[dict]:
         LEFT JOIN usuario ur ON ur.id = t.id_usuario LEFT JOIN usuario ua ON ua.id = t.id_abierto_por
         WHERE c.activa = 1 {'AND c.id_tienda = ?' if id_tienda else ''} ORDER BY c.id_tienda, c.id""",
         (id_tienda,) if id_tienda else ()).fetchall()
+    turnos = [f["id_turno"] for f in filas if f["id_turno"] is not None]
+    movs: dict[int, list] = {t: [] for t in turnos}
+    n_ventas: dict[int, int] = {}
+    if turnos:                                   # todas las cajas abiertas en 2 consultas (antes 2 por caja)
+        marcas = ",".join("?" * len(turnos))
+        for f in conn.execute(f"SELECT id_turno, tipo, forma_pago, SUM(monto) AS m FROM movimiento_caja "
+                              f"WHERE id_turno IN ({marcas}) GROUP BY id_turno, tipo, forma_pago", turnos):
+            movs[f["id_turno"]].append(f)
+        n_ventas = {f[0]: f[1] for f in conn.execute(
+            f"SELECT id_turno, COUNT(*) FROM venta WHERE id_turno IN ({marcas}) AND estado = 'EMITIDA' "
+            f"GROUP BY id_turno", turnos)}
     res = []
     for f in filas:
         d = dict(f)
         d["abierta"] = d["id_turno"] is not None
         if d["abierta"]:
-            r = resumen_turno(conn, d["id_turno"])
+            r = _resumen_de_movimientos(movs[d["id_turno"]])
             d["efectivo_teorico"], d["total_ventas"] = r["efectivo_teorico"], r["total_ventas"]
-            d["n_ventas"] = conn.execute("SELECT COUNT(*) FROM venta WHERE id_turno = ? AND estado = 'EMITIDA'",
-                                         (d["id_turno"],)).fetchone()[0]
+            d["n_ventas"] = n_ventas.get(d["id_turno"], 0)
         res.append(d)
     return res
 
@@ -662,6 +672,10 @@ def resumen_turno(conn: sqlite3.Connection, id_turno: int) -> dict:
     """Saldo teórico del turno: apertura + ingresos (por medio de pago) − egresos."""
     filas = conn.execute("SELECT tipo, forma_pago, SUM(monto) AS m FROM movimiento_caja WHERE id_turno = ? "
                          "GROUP BY tipo, forma_pago", (id_turno,)).fetchall()
+    return _resumen_de_movimientos(filas)
+
+
+def _resumen_de_movimientos(filas) -> dict:
     r = {"apertura": 0.0, **{f"ingreso_{m}": 0.0 for m in config.MEDIOS_PAGO},
          **{f"egreso_{m}": 0.0 for m in config.MEDIOS_PAGO}}
     for f in filas:
@@ -1204,20 +1218,23 @@ def cierre_mensual(conn: sqlite3.Connection, periodo: str) -> dict:
     import calendar
     anio, mes = map(int, periodo.split("-"))
     dias_mes = calendar.monthrange(anio, mes)[1]
-    ultima = conn.execute("SELECT MAX(substr(fecha, 1, 10)) FROM venta WHERE substr(fecha, 1, 7) = ?",
-                          (periodo,)).fetchone()[0]
+    # una sola consulta (antes 5): con la base en la nube cada viaje cuesta ~0.15 s
+    ultima, ventas, compras, kg_v, prod_kg, prod_leche = conn.execute("""
+        SELECT (SELECT MAX(substr(fecha, 1, 10)) FROM venta WHERE substr(fecha, 1, 7) = ?),
+               (SELECT COALESCE(SUM(p.monto), 0) FROM pago p JOIN venta v ON v.id = p.id_venta
+                 WHERE v.estado = 'EMITIDA' AND substr(v.fecha, 1, 7) = ?),
+               (SELECT COALESCE(SUM(total), 0) FROM orden_compra WHERE estado = 'RECIBIDA' AND substr(fecha, 1, 7) = ?),
+               (SELECT COALESCE(SUM(d.cantidad * CASE v.presentacion WHEN '1KG' THEN 1.0
+                       WHEN '250G' THEN 0.25 WHEN '150G' THEN 0.15 WHEN '500G' THEN 0.5 ELSE 1.0 END), 0)
+                  FROM venta_detalle d JOIN venta x ON x.id = d.id_venta JOIN variante v ON v.id = d.id_variante
+                 WHERE x.estado = 'EMITIDA' AND substr(x.fecha, 1, 7) = ?),
+               (SELECT COALESCE(SUM(kg), 0) FROM orden_produccion WHERE substr(fecha, 1, 7) = ?),
+               (SELECT COALESCE(SUM(litros_leche), 0) FROM orden_produccion WHERE substr(fecha, 1, 7) = ?)""",
+        (periodo,) * 6).fetchone()
+    ventas, compras, kg_v = float(ventas), float(compras), float(kg_v)
+    prod = (float(prod_kg), float(prod_leche))
     dias = int(ultima[8:10]) if ultima else 0
     factor = round(dias / dias_mes, 4) if dias < dias_mes else 1.0
-    ventas = conn.execute("""SELECT COALESCE(SUM(p.monto), 0) FROM pago p JOIN venta v ON v.id = p.id_venta
-                             WHERE v.estado = 'EMITIDA' AND substr(v.fecha, 1, 7) = ?""", (periodo,)).fetchone()[0]
-    compras = conn.execute("SELECT COALESCE(SUM(total), 0) FROM orden_compra WHERE estado = 'RECIBIDA' "
-                           "AND substr(fecha, 1, 7) = ?", (periodo,)).fetchone()[0]
-    kg_v = conn.execute("""SELECT COALESCE(SUM(d.cantidad * CASE v.presentacion WHEN '1KG' THEN 1.0
-                           WHEN '250G' THEN 0.25 WHEN '150G' THEN 0.15 WHEN '500G' THEN 0.5 ELSE 1.0 END), 0)
-                           FROM venta_detalle d JOIN venta x ON x.id = d.id_venta JOIN variante v ON v.id = d.id_variante
-                           WHERE x.estado = 'EMITIDA' AND substr(x.fecha, 1, 7) = ?""", (periodo,)).fetchone()[0]
-    prod = conn.execute("SELECT COALESCE(SUM(kg), 0), COALESCE(SUM(litros_leche), 0) FROM orden_produccion "
-                        "WHERE substr(fecha, 1, 7) = ?", (periodo,)).fetchone()
     p = config.PLAN
     egresos = {"Compras pagadas (insumos y leche)": round(compras, 2),
                "Mano de obra directa y gastos industriales": round(p["mod_y_gif_mes"] * factor, 2),
