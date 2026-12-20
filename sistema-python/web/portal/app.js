@@ -112,12 +112,15 @@ function vistaIngresar() {
   document.getElementById("fLogin").addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(e.target));
+    const boton = e.target.querySelector('button[type="submit"]');
+    if (boton.disabled) return;                       // evita enviar dos veces mientras espera
+    boton.disabled = true; boton.textContent = "Ingresando…";
     try {
       const r = await post("/api/login", tipo === "cliente" ? { tipo, doc: d.usuario, clave: d.clave }
                                                             : { tipo, usuario: d.usuario, clave: d.clave });
       guardarSesion(r.token, r.perfil); pintarNav();
       location.hash = r.perfil.tipo === "CLIENTE" ? "#/cliente" : "#/personal";
-    } catch (err) { aviso(err.message, true); }
+    } catch (err) { aviso(err.message, true); boton.disabled = false; boton.textContent = "Ingresar"; }
   });
 }
 
