@@ -815,11 +815,46 @@ def inicializar_maestros(conn: sqlite3.Connection) -> None:
                      "VALUES ('-', '00000000', 'CLIENTES VARIOS', '2025-01-01')")
 
 
+def huella_esquema() -> str:
+    """
+    Huella de todo lo que define la estructura de la base: tablas, migraciones, maestros y su configuración.
+    Si cambia algo de eso (una versión nueva del sistema), la huella cambia y la estructura se revisa de nuevo.
+    """
+    import inspect
+    import motor_pg
+    partes = [ESQUEMA_SQL, inspect.getsource(_migrar), inspect.getsource(inicializar_maestros),
+              motor_pg.FUNCIONES_COMPATIBLES, motor_pg.TRIGGERS_PG, inspect.getsource(motor_pg.esquema_pg),
+              repr((config.EMPRESA, config.TIENDAS, config.ROLES, config.CAJAS,
+                    config.COMISION_PORCENTAJE, config.COMISION_BONO_PORCENTAJE))]
+    texto = "\n".join(partes).replace("\r\n", "\n")
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:20]
+
+
+def _esquema_al_dia(conn) -> bool:
+    try:
+        fila = conn.execute("SELECT valor FROM version_esquema WHERE clave = 'huella'").fetchone()
+    except Exception:  # noqa: BLE001  — base nueva o anterior a esta tabla
+        return False
+    return bool(fila) and fila[0] == huella_esquema()
+
+
 def inicializar(ruta: Path | str | None = None) -> sqlite3.Connection:
-    """Abre la BD, crea el esquema y los maestros. Devuelve la conexión."""
+    """
+    Abre la BD y, solo si hace falta, crea el esquema y los maestros. Devuelve la conexión.
+
+    Revisar la estructura completa son ~100 consultas: en la nube (~0.13 s cada una) eso tomaba más de 12 s
+    cada vez. Ahora se guarda la huella de la estructura y, si coincide, basta una sola consulta.
+    """
     conn = conectar(ruta)
+    if _esquema_al_dia(conn):
+        return conn
     crear_esquema(conn)
     inicializar_maestros(conn)
+    conn.execute("CREATE TABLE IF NOT EXISTS version_esquema (clave TEXT PRIMARY KEY, valor TEXT NOT NULL, fecha TEXT)")
+    with transaccion(conn):
+        conn.execute("DELETE FROM version_esquema WHERE clave = 'huella'")
+        conn.execute("INSERT INTO version_esquema (clave, valor, fecha) VALUES ('huella', ?, ?)",
+                     (huella_esquema(), ahora()))
     return conn
 
 

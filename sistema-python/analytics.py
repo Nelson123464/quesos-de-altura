@@ -94,6 +94,35 @@ def kpis(conn: sqlite3.Connection, desde, hasta) -> dict:
             "periodo": (d0.date(), h0.date()), "periodo_anterior": (prev_d.date(), prev_h.date())}
 
 
+def kpis_periodo(conn: sqlite3.Connection, desde, hasta) -> dict:
+    """
+    Los mismos indicadores que kpis()["actual"], pero sumados en la base: solo viajan los totales.
+
+    Con la base en la nube cada fila descargada cuesta: kpis() trae todas las ventas de dos periodos para sumarlas
+    en la PC. Aquí la base devuelve dos filas pequeñas. Mismas tablas, uniones y filtros que df_ventas/df_detalle.
+    """
+    d, h = _rango(desde, hasta)
+    n, ventas, base, costo, igv = conn.execute("""
+        SELECT COUNT(*), COALESCE(SUM(v.total), 0), COALESCE(SUM(v.subtotal), 0), COALESCE(SUM(v.costo_total), 0),
+               COALESCE(SUM(v.igv), 0)
+        FROM venta v JOIN tienda t ON t.id = v.id_tienda
+        JOIN empleado e ON e.id = v.id_vendedor JOIN usuario u ON u.id = e.id_usuario
+        JOIN cliente c ON c.id = v.id_cliente
+        WHERE v.fecha >= ? AND v.fecha < ? AND v.estado = 'EMITIDA'""", (d, h)).fetchone()
+    from decimal import ROUND_HALF_UP, Decimal
+    kg = sum(Decimal(str(q or 0)) * Decimal(str(config.kg_por_unidad(pres))) for pres, q in conn.execute("""
+        SELECT va.presentacion, SUM(d.cantidad)
+        FROM venta_detalle d JOIN venta v ON v.id = d.id_venta
+        JOIN tienda t ON t.id = v.id_tienda JOIN variante va ON va.id = d.id_variante
+        JOIN producto p ON p.id = va.id_producto JOIN categoria c ON c.id = p.id_categoria
+        WHERE v.estado = 'EMITIDA' AND v.fecha >= ? AND v.fecha < ? GROUP BY va.presentacion""", (d, h)))
+    ventas, base, costo = float(ventas), float(base), float(costo)
+    kg = float(Decimal(kg).quantize(Decimal("0.1"), ROUND_HALF_UP))    # exacto: sin el ruido de sumar decimales
+    return {"ventas": round(ventas, 2), "base": round(base, 2), "igv": round(float(igv), 2), "kg": kg,
+            "tickets": int(n), "ticket_promedio": round(ventas / n, 2) if n else 0.0,
+            "margen": round(base - costo, 2), "margen_pct": round((base - costo) / base * 100, 1) if base else 0.0}
+
+
 def serie_temporal(conn: sqlite3.Connection, desde, hasta, nivel: str = "D") -> pd.DataFrame:
     """Ventas agregadas por día (D), mes (M) o año (A), con margen bruto."""
     v = df_ventas(conn, desde, hasta)

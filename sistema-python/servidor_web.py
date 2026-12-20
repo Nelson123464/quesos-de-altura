@@ -195,11 +195,16 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._archivo(config.BASE_DIR / "assets" / Path(ruta).name)
             if not ruta.startswith("/api/"):
                 raise ErrorHTTP(404, "Página no encontrada.")
-            conn = db.conectar()
+            reserva = getattr(self.server, "reserva", None) or ReservaConexiones()
+            conn, sana = reserva.tomar(), False
             try:
                 datos = self._api(conn, metodo, ruta, parse_qs(url.query))
+                sana = True
+            except (ErrorHTTP, ErrorNegocio):
+                sana = True                     # error del usuario: la conexión sigue en buen estado
+                raise
             finally:
-                conn.close()
+                reserva.devolver(conn, sana)
             if datos is not None:
                 self._json(datos)
         except ErrorHTTP as e:
@@ -627,9 +632,72 @@ class Manejador(BaseHTTPRequestHandler):
         return rp.generar(conn, tipo, formato, p, f"{s['nombre']} ({s['usuario']}) · portal web")
 
 
+class ReservaConexiones:
+    """
+    Conexiones a la base en la nube que se reutilizan entre peticiones.
+
+    Abrir una conexión a PostgreSQL (Neon) cuesta más de 1 s; antes se abría una en cada clic del portal.
+    Ahora la conexión vuelve aquí al terminar la petición y la siguiente la reutiliza. Con SQLite (portal en la
+    laptop) abrir es instantáneo y cada petición sigue usando su propia conexión.
+    """
+    MAXIMO = 4          # conexiones guardadas a la vez
+    VIDA = 240          # s sin uso: Neon se suspende a los 5 min y cortaría las conexiones más viejas
+
+    def __init__(self):
+        self._libres: list[tuple[object, object, float]] = []     # (origen, conexión, último uso)
+        self._candado = threading.Lock()
+
+    def tomar(self):
+        origen, ahora = db.origen_por_defecto(), time.monotonic()
+        with self._candado:
+            while self._libres:
+                o, conn, uso = self._libres.pop()
+                if o == origen and ahora - uso < self.VIDA and not conn._pg.closed:
+                    return conn
+                self._cerrar(conn)
+        return db.conectar()
+
+    def devolver(self, conn, sana: bool) -> None:
+        if not db.es_pg(conn) or not sana:
+            return self._cerrar(conn)
+        try:
+            import psycopg
+            if conn._pg.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+                return self._cerrar(conn)           # quedó una transacción a medias: no se reutiliza
+            bitacora.fijar_sesion(conn, None)        # la próxima petición no hereda al usuario anterior
+            if conn._solo_lectura:
+                db.modo_solo_lectura(conn, False)    # ni el modo de solo lectura de la cuenta de prueba
+        except Exception:  # noqa: BLE001
+            return self._cerrar(conn)
+        with self._candado:
+            if len(self._libres) < self.MAXIMO:
+                self._libres.append((db.origen_por_defecto(), conn, time.monotonic()))
+                return
+        self._cerrar(conn)
+
+    def cerrar_todas(self) -> None:
+        with self._candado:
+            libres, self._libres = self._libres, []
+        for _o, conn, _u in libres:
+            self._cerrar(conn)
+
+    @staticmethod
+    def _cerrar(conn) -> None:
+        try:
+            conn.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 class ServidorExclusivo(ThreadingHTTPServer):
     """Servidor que no comparte su puerto con otro proceso (si el puerto está ocupado, avisa)."""
     allow_reuse_address = False
+
+    def server_close(self):
+        super().server_close()
+        reserva = getattr(self, "reserva", None)
+        if reserva:
+            reserva.cerrar_todas()
 
 
 def crear_servidor(puerto: int | None = None, red: bool = False) -> ThreadingHTTPServer:
@@ -641,6 +709,7 @@ def crear_servidor(puerto: int | None = None, red: bool = False) -> ThreadingHTT
     servidor = ServidorExclusivo(("0.0.0.0" if red else "127.0.0.1",
                                   config.WEB["puerto"] if puerto is None else puerto), Manejador)
     servidor.daemon_threads = True
+    servidor.reserva = ReservaConexiones()
     return servidor
 
 

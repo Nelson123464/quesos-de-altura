@@ -34,7 +34,7 @@ import sys
 import threading
 import time
 import tkinter as tk
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -163,31 +163,39 @@ def accion_transferir(sku: str, piezas: int) -> str:
 
 
 def indicadores() -> dict:
-    """KPIs del mes en curso y alertas, leídos con analytics.py (una sola fuente de verdad)."""
+    """
+    KPIs del mes en curso y alertas. Los totales de ventas salen de analytics.kpis_periodo (mismas reglas que el
+    dashboard). Pensado para la nube: cada consulta es un viaje de ~0.15 s, así que se piden pocas y agrupadas.
+    """
     import analytics as an
     conn = _conn()
     try:
-        if not conn.execute("SELECT COUNT(*) FROM venta").fetchone()[0]:
+        # un solo viaje para los conteos sueltos (válido en SQLite y en PostgreSQL)
+        n_ventas, f_max, leche, leche_min, pendientes, abiertos = conn.execute("""
+            SELECT (SELECT COUNT(*) FROM venta), (SELECT MAX(fecha) FROM venta),
+                   COALESCE((SELECT SUM(s.cantidad) FROM stock s JOIN variante v ON v.id = s.id_variante
+                             WHERE v.sku = 'INS-LECHE'), 0),
+                   COALESCE((SELECT stock_minimo FROM variante WHERE sku = 'INS-LECHE'), 0),
+                   (SELECT COUNT(*) FROM comprobante WHERE estado_sunat <> 'ACEPTADO' AND tipo <> 'NOTA_CREDITO'),
+                   (SELECT COUNT(*) FROM turno_caja WHERE estado = 'ABIERTO')""").fetchone()
+        if not n_ventas:
             return {}
-        fin = an.fecha_maxima(conn)
-        k = an.kpis(conn, fin.replace(day=1), fin)["actual"]
-        # dos subconsultas: válido en SQLite y en PostgreSQL (este exige GROUP BY si se mezcla SUM con otra columna)
-        leche = conn.execute("""SELECT COALESCE((SELECT SUM(s.cantidad) FROM stock s JOIN variante v ON v.id = s.id_variante
-                                                 WHERE v.sku = 'INS-LECHE'), 0),
-                                       COALESCE((SELECT stock_minimo FROM variante WHERE sku = 'INS-LECHE'), 0)""").fetchone()
+        fin = datetime.strptime(str(f_max)[:10], "%Y-%m-%d").date()
+        k = an.kpis_periodo(conn, fin.replace(day=1), fin)
         criticos = conn.execute("""
             SELECT v.sku, t.codigo, s.cantidad, v.stock_minimo FROM stock s JOIN variante v ON v.id = s.id_variante
             JOIN tienda t ON t.id = s.id_tienda WHERE v.activo = 1 AND s.cantidad <= v.stock_minimo
             ORDER BY s.cantidad""").fetchall()
-        pendientes = conn.execute("SELECT COUNT(*) FROM comprobante WHERE estado_sunat <> 'ACEPTADO' "
-                                  "AND tipo <> 'NOTA_CREDITO'").fetchone()[0]
-        abiertos = conn.execute("SELECT COUNT(*) FROM turno_caja WHERE estado = 'ABIERTO'").fetchone()[0]
         prod = conn.execute("SELECT COALESCE(SUM(kg), 0) FROM orden_produccion WHERE substr(fecha, 1, 7) = ?",
                             (fin.strftime("%Y-%m"),)).fetchone()[0]
+        # lista de quesos para producción/transferencia: en la misma conexión (cada conexión a la nube cuesta ~1 s)
+        skus = [r[0] for r in conn.execute("""SELECT v.sku FROM variante v JOIN producto p ON p.id = v.id_producto
+                                              JOIN categoria c ON c.id = p.id_categoria
+                                              WHERE v.activo = 1 AND c.linea <> 'Insumos' ORDER BY v.sku""")]
         return {"mes": fin.strftime("%m/%Y"), "corte": fin.strftime("%d/%m/%Y"), "ventas": k["ventas"], "kg": k["kg"],
-                "tickets": k["tickets"], "margen": k["margen_pct"], "leche": leche[0], "leche_min": leche[1],
+                "tickets": k["tickets"], "margen": k["margen_pct"], "leche": leche, "leche_min": leche_min,
                 "criticos": [dict(r) for r in criticos], "pendientes": pendientes, "abiertos": abiertos,
-                "producido": prod, "meta_kg": 600, "meta_ventas": 35000}
+                "producido": prod, "meta_kg": 600, "meta_ventas": 35000, "skus": skus}
     finally:
         conn.close()
 
@@ -516,10 +524,21 @@ class PanelControl:
 
     # ------------------------------------------------------------ indicadores
     def refrescar_indicadores(self):
-        try:
-            k = indicadores()
-        except Exception as exc:
-            self.escribir(f"No se pudieron leer los indicadores: {exc}\n", "error")
+        """Lee los indicadores en segundo plano: con la base en la nube la ventana no se congela mientras espera."""
+        def leer():
+            try:
+                k, error = indicadores(), None
+            except Exception as exc:  # noqa: BLE001
+                k, error = None, exc
+            try:
+                self.root.after(0, lambda: self._pintar_indicadores(k, error))
+            except RuntimeError:                      # la ventana ya se cerró
+                pass
+        threading.Thread(target=leer, daemon=True).start()
+
+    def _pintar_indicadores(self, k, error=None):
+        if error is not None:
+            self.escribir(f"No se pudieron leer los indicadores: {error}\n", "error")
             return
         if not k:
             for v, s in self.kpis.values():
@@ -548,11 +567,7 @@ class PanelControl:
         self.tabla_alertas.delete(*self.tabla_alertas.get_children())
         for r in k["criticos"]:
             self.tabla_alertas.insert("", "end", values=(r["sku"], r["codigo"], r["cantidad"], r["stock_minimo"]))
-        conn = _conn()
-        skus = [r[0] for r in conn.execute("""SELECT v.sku FROM variante v JOIN producto p ON p.id = v.id_producto
-                                              JOIN categoria c ON c.id = p.id_categoria
-                                              WHERE v.activo = 1 AND c.linea <> 'Insumos' ORDER BY v.sku""")]
-        conn.close()
+        skus = k["skus"]
         self.cb_sku["values"] = skus
         if skus and self.cb_sku.get() not in skus:
             self.cb_sku.set(skus[0])
