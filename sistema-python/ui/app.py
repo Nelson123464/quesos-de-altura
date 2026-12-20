@@ -29,7 +29,13 @@ from ui.inventario import VistaCompras, VistaInventario
 from ui.pedidos_web import VistaPedidosWeb
 from ui.personal import VistaPersonal
 from ui.pos import VistaPOS
-from ui.predictiva import VistaPredictiva
+
+
+def VistaPredictiva(master, app):
+    """La analítica usa scikit-learn (~1.2 s en cargarse): se importa solo al abrir esa pantalla."""
+    from ui.predictiva import VistaPredictiva as Vista
+    return Vista(master, app)
+
 
 VISTAS = {
     "Gestión": VistaGerente, "Dashboard": VistaDashboard, "POS": VistaPOS, "Pedidos web": VistaPedidosWeb, "Inventario": VistaInventario, "Compras": VistaCompras,
@@ -237,11 +243,15 @@ class AppQuesosAltura:
             self.vista_actual.pack(fill="both", expand=True)
         finally:
             self.root.config(cursor="")
-        turno = sv.turno_abierto(self.conn, self.id_tienda, id_usuario=self.usuario["id"])
-        n_abiertas = self.conn.execute("SELECT COUNT(*) FROM turno_caja WHERE id_tienda = ? AND estado = 'ABIERTO'",
-                                       (self.id_tienda,)).fetchone()[0]
-        mi_caja = (f"{sv.nombre_caja(self.conn, turno['id_caja'])} a su nombre (turno {turno['id']})" if turno
-                   else "ninguna a su nombre")
+        # barra de estado en una sola consulta (antes 3 en cada cambio de pantalla)
+        n_abiertas, id_turno, caja = self.conn.execute("""
+            SELECT (SELECT COUNT(*) FROM turno_caja WHERE id_tienda = ? AND estado = 'ABIERTO'),
+                   (SELECT t.id FROM turno_caja t WHERE t.id_tienda = ? AND t.id_usuario = ? AND t.estado = 'ABIERTO'
+                     ORDER BY t.id LIMIT 1),
+                   (SELECT COALESCE(c.nombre, 'Caja') FROM turno_caja t LEFT JOIN caja c ON c.id = t.id_caja
+                     WHERE t.id_tienda = ? AND t.id_usuario = ? AND t.estado = 'ABIERTO' ORDER BY t.id LIMIT 1)""",
+            (self.id_tienda, self.id_tienda, self.usuario["id"], self.id_tienda, self.usuario["id"])).fetchone()
+        mi_caja = f"{caja} a su nombre (turno {id_turno})" if id_turno else "ninguna a su nombre"
         self.barra_estado.config(text=f"  Módulo: {ETIQUETAS_MENU[clave]}  ·  Cajas abiertas en el local: {n_abiertas}"
                                       f" · {mi_caja}  ·  "
                                       f"BD: {config.descripcion_base()}  ·  F11 pantalla completa")

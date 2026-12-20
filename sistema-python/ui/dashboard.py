@@ -79,6 +79,10 @@ class VistaDashboard(ttk.Frame):
         except ValueError:
             error("Fechas", "Use el formato AAAA-MM-DD.")
             return
+        with an.en_bloque(self.conn):           # la historia se descarga una vez para todos los gráficos
+            self._pintar(d, h)
+
+    def _pintar(self, d, h):
         k = an.kpis(self.conn, d, h)
         a, v = k["actual"], k["variacion"]
         self.lbl_periodo.config(text=f"Comparado con {k['periodo_anterior'][0]:%d/%m/%Y} – {k['periodo_anterior'][1]:%d/%m/%Y}")
