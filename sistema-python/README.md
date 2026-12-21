@@ -39,7 +39,7 @@ También puede hacerse a mano:
 ```bash
 pip install -r requirements.txt
 python database.py --reset              # crea data/quesos_altura.db (ene–nov 2026, semilla 2026)
-python -m unittest discover -s tests -v # 86 pruebas
+python -m unittest discover -s tests -v # 87 pruebas
 python main.py                          # abre el sistema (inicio de sesión por rol)
 python panel_control.py                 # panel técnico del gerente (base de datos, pruebas, lotes)
 ```
@@ -219,7 +219,7 @@ seguridad en **[NUBE.md](NUBE.md)**.
 | `motor_pg.py` / `migrar_a_nube.py` | PostgreSQL en la nube con la misma interfaz que SQLite; copia verificada de la base local a la nube |
 | `ml_quesos.py` / `ml_excel.py` / `ml_pdf.py` | Machine Learning (Semana 16): auditoría, kilos y leche, segmentos k-means, recompra, historial, libro Excel con fórmulas e informe PDF |
 | `ui/tema.py` | Identidad visual del panel: tema «quesos» con los colores del logo, logo en la cabecera y en el inicio de sesión |
-| `tests/` | 86 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB, permisos del portal y ML); corren igual sobre SQLite y PostgreSQL |
+| `tests/` | 87 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB, permisos del portal y ML); corren igual sobre SQLite y PostgreSQL |
 
 Carpetas de trabajo: `entrada/`, `procesados/`, `errores/` (rechazos con motivo), `reportes/`, `comprobantes/`, `logs/`.
 

@@ -214,9 +214,15 @@ def flujo_completo(escribir=print) -> bool:
         ("7/8 Panel mensual para Stata", accion_dta),
         ("8/8 Plantillas de importación", accion_plantilla),
     ]
+    # Con la base en la nube (datos reales) se omiten los pasos que cargarían datos de demostración.
+    solo_demo = ("1/8", "4/8", "5/8")
     ok = True
     for nombre, f in pasos:
         escribir(f"\n=== {nombre} ===")
+        if config.DATABASE_URL and nombre.startswith(solo_demo):
+            escribir("   Omitido: la base está en la nube con los datos reales de la empresa y este paso "
+                     "cargaría datos de demostración.")
+            continue
         t0 = time.time()
         try:
             salida = f()
@@ -397,7 +403,7 @@ class PanelControl:
         g = grupo("Base de datos")
         btn(g, "Reiniciar BD de demostración", self.reiniciar, "warning")
         btn(g, "Conteo de tablas", lambda: self.tarea("Conteo de tablas", accion_conteo_tablas), "secondary")
-        btn(g, "Ejecutar pruebas (31)", lambda: self.tarea("Pruebas automáticas", accion_pruebas), "secondary")
+        btn(g, "Ejecutar pruebas automáticas", lambda: self.tarea("Pruebas automáticas", accion_pruebas), "secondary")
 
         g = grupo("Carpetas")
         g.columnconfigure((0, 1), weight=1)
