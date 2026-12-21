@@ -449,6 +449,28 @@ class TestIndicadoresPanel(BaseTemporal):
         self.assertIn("QPA001-1KG-CLASICO", k["skus"])
         self.assertNotIn("INS-LECHE", k["skus"], "los insumos no se producen ni se transfieren desde el panel")
 
+    def test_flujo_completo_no_carga_datos_de_demostracion_en_la_nube(self):
+        # Con la base real en la nube, «Ejecutar TODO el flujo» no reinicia, importa ni procesa el lote de demostración
+        import panel_control as pc
+        llamadas, mensajes = [], []
+        nombres = ("accion_reiniciar_bd", "accion_pruebas", "accion_maestro", "accion_importar", "accion_lote",
+                   "accion_reporte", "accion_dta", "accion_plantilla")
+        originales = {n: getattr(pc, n) for n in nombres}
+        url_original = pc.config.DATABASE_URL
+        for n in nombres:
+            setattr(pc, n, lambda *a, _n=n: llamadas.append(_n) or "Ran 1 test\nOK")
+        pc.config.DATABASE_URL = "postgresql://usuario@servidor.invalido/base"
+        try:
+            ok = pc.flujo_completo(mensajes.append)
+        finally:
+            pc.config.DATABASE_URL = url_original
+            for n, f in originales.items():
+                setattr(pc, n, f)
+        self.assertTrue(ok)
+        self.assertEqual(llamadas, ["accion_pruebas", "accion_maestro", "accion_reporte", "accion_dta",
+                                    "accion_plantilla"])
+        self.assertEqual(sum("Omitido" in m for m in mensajes), 3)
+
     def test_totales_sumados_en_la_base_coinciden_con_el_dashboard(self):
         import analytics as an
         sv.registrar_venta(self.conn, id_tienda=self.t, id_usuario=self.u, id_vendedor=self.v,
