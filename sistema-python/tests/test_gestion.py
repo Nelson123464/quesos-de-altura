@@ -506,6 +506,37 @@ class TestIndicadoresPanel(BaseTemporal):
             for x, y in zip(a, b):
                 pd.testing.assert_frame_equal(x.reset_index(drop=True), y.reset_index(drop=True), check_dtype=False)
 
+class TestClaveOriginalEnCopia(BaseTemporal):
+    def test_copia_nueva_conserva_la_clave_original_del_gerente(self):
+        # Una copia del ZIP no trae data/clave_gerente.txt, pero sí credencial_gerente.json (solo la huella):
+        # al crear su base, el gerente debe entrar con la clave ORIGINAL y no se genera una clave nueva.
+        import json
+        import os
+        from datetime import date
+        from unittest import mock
+        import semilla
+        h, sal = db.hash_clave("ClaveOriginal#2026")
+        cred, archivo = self.dir / "credencial_gerente.json", self.dir / "sin_data" / "clave_gerente.txt"
+        cred.write_text(json.dumps({"sal": sal, "hash": h}), encoding="utf-8")
+        entorno = {k: v for k, v in os.environ.items() if k != config.CLAVE_GERENTE_VARIABLE}
+        with mock.patch.object(config, "CREDENCIAL_GERENTE_ARCHIVO", cred), \
+                mock.patch.object(config, "CLAVE_GERENTE_ARCHIVO", archivo), mock.patch.dict(os.environ, entorno, clear=True):
+            conn = semilla.crear_base_demo(forzar=True, ruta=self.dir / "copia.db", fecha_fin=date(2026, 1, 3),
+                                           verbose=False)
+            try:
+                u = sv.autenticar(conn, "gerente", "ClaveOriginal#2026")
+                self.assertTrue(u and u["rol"] == "GERENTE" and not u["solo_lectura"], "entra la clave original")
+                self.assertIsNone(sv.autenticar(conn, "gerente", "otra-clave"))
+                prueba = sv.autenticar(conn, "gerente", config.CLAVE_PRUEBA)
+                self.assertTrue(prueba and prueba["solo_lectura"], "la cuenta de prueba sigue funcionando")
+            finally:
+                conn.close()
+            self.assertFalse(archivo.exists(), "no se genera una clave nueva al azar")
+            self.assertTrue(config.verificar_clave_gerente("ClaveOriginal#2026"))
+            self.assertFalse(config.verificar_clave_gerente("12345678"))
+        self.assertNotIn("ClaveOriginal", cred.read_text(encoding="utf-8"), "la clave en texto no viaja")
+
+
 class TestHuellaEsquema(BaseTemporal):
     def test_estructura_se_revisa_solo_si_cambia(self):
         # En la nube revisar la estructura son ~100 consultas (>12 s): solo se hace si cambió la versión
