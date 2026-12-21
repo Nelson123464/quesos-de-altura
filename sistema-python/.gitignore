@@ -1,5 +1,9 @@
-# Datos privados y archivos generados: no se suben
+.neon
+.env.local
+
+# Quesos de Altura: datos privados, credenciales y config local (no se suben)
 data/
+credencial_gerente.json
 reportes/
 comprobantes/
 logs/
@@ -8,3 +12,7 @@ procesados/
 entrada/
 __pycache__/
 *.pyc
+.env
+.env.*
+.mcp.json
+.claude/

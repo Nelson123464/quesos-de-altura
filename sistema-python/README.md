@@ -30,8 +30,9 @@ desde [python.org](https://www.python.org/downloads/) con la casilla **«Add pyt
 la primera vez (para instalar las librerías). No sirve en celulares ni tabletas: el panel es un programa de escritorio.
 
 1. Descomprima el ZIP completo (no lo abra desde dentro del ZIP).
-2. Doble clic en **`INICIAR_PANEL.bat`**. La primera vez instala las librerías (unos minutos), crea la base de
-   demostración y una clave de gerente nueva en `quesos_altura/data/clave_gerente.txt`.
+2. Doble clic en **`INICIAR_PANEL.bat`**. La primera vez instala las librerías (unos minutos) y crea la base de
+   demostración. El gerente entra con su **clave original**: el paquete trae `credencial_gerente.json`, que guarda
+   solo la huella cifrada de esa clave (nunca la clave en texto).
 3. Si falta Python, el mismo archivo indica qué instalar.
 
 También puede hacerse a mano:
@@ -39,7 +40,7 @@ También puede hacerse a mano:
 ```bash
 pip install -r requirements.txt
 python database.py --reset              # crea data/quesos_altura.db (ene–nov 2026, semilla 2026)
-python -m unittest discover -s tests -v # 87 pruebas
+python -m unittest discover -s tests -v # 88 pruebas
 python main.py                          # abre el sistema (inicio de sesión por rol)
 python panel_control.py                 # panel técnico del gerente (base de datos, pruebas, lotes)
 ```
@@ -219,15 +220,16 @@ seguridad en **[NUBE.md](NUBE.md)**.
 | `motor_pg.py` / `migrar_a_nube.py` | PostgreSQL en la nube con la misma interfaz que SQLite; copia verificada de la base local a la nube |
 | `ml_quesos.py` / `ml_excel.py` / `ml_pdf.py` | Machine Learning (Semana 16): auditoría, kilos y leche, segmentos k-means, recompra, historial, libro Excel con fórmulas e informe PDF |
 | `ui/tema.py` | Identidad visual del panel: tema «quesos» con los colores del logo, logo en la cabecera y en el inicio de sesión |
-| `tests/` | 87 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB, permisos del portal y ML); corren igual sobre SQLite y PostgreSQL |
+| `tests/` | 88 pruebas automáticas (servidor web, comprobantes, bitácora, reportes, correo, USB, permisos del portal y ML); corren igual sobre SQLite y PostgreSQL |
 
 Carpetas de trabajo: `entrada/`, `procesados/`, `errores/` (rechazos con motivo), `reportes/`, `comprobantes/`, `logs/`.
 
 ## Antes de usar con datos reales
 
 * La clave real del gerente **no está en el código**: el sistema la lee de la variable de entorno `QA_CLAVE_GERENTE` o
-  del archivo privado `data/clave_gerente.txt`. Si no existe ninguna al crear la base, genera una de 8 dígitos al azar y
+  del archivo privado `data/clave_gerente.txt`. Si no existe ninguna al crear la base, usa la huella de
+  `credencial_gerente.json` (la clave original sigue sirviendo); si tampoco está, genera una de 8 dígitos al azar y
   la guarda en ese archivo. No reparta ese archivo ni la carpeta `data/`; genere códigos nuevos para el personal.
-* El paquete ZIP **no incluye `data/`**: al abrir el sistema por primera vez se crea la base de demostración y una
-  clave de gerente nueva (en `data/clave_gerente.txt`). La cuenta de correo (`data/correo.json`) tampoco se reparte.
+* El paquete ZIP **no incluye `data/`**: al abrir el sistema por primera vez se crea la base de demostración con la
+  clave original del gerente (tomada de la huella de `credencial_gerente.json`, que no se sube a GitHub). La cuenta de correo (`data/correo.json`) tampoco se reparte.
 * El simulador SUNAT y el XML UBL **no tienen validez tributaria**: en producción se integra un PSE/OSE homologado.

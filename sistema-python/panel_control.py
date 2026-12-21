@@ -676,7 +676,7 @@ def main() -> None:
             u = sv.autenticar(conn, "gerente", clave)
             conn.close()
         else:
-            u = {"rol": "GERENTE", "solo_lectura": 0} if clave and clave == config.clave_gerente_inicial(crear=False) else None
+            u = {"rol": "GERENTE", "solo_lectura": 0} if config.verificar_clave_gerente(clave) else None
         if not u or u["rol"] != "GERENTE" or u["solo_lectura"]:
             print("Acceso denegado: el flujo completo solo lo ejecuta el gerente (la cuenta de prueba no modifica).")
             sys.exit(2)

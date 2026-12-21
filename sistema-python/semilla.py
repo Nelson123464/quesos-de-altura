@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import math
 import random
+import secrets
 from datetime import date, datetime, timedelta
 
 import config
@@ -150,9 +151,13 @@ def crear_base_demo(forzar: bool = False, ruta=None, fecha_fin: date | None = No
     # Personal según la Tabla 11 del proyecto (jerarquía Gerente › Encargado › Cajero). El gerente entra con su
     # clave; el resto ingresa con el código de acceso que el sistema genera y que el gerente ve en «Personal».
     rng_cod = random.Random(config.SEMILLA_CODIGOS)   # generador aparte: no altera las cifras de ventas
+    # Clave del gerente: la privada de esta computadora; si no hay y la copia trae credencial_gerente.json, se usa
+    # la huella de la clave original (la clave en texto nunca viaja en el ZIP).
+    clave_gerente = config.clave_gerente_inicial()
+    credencial = None if clave_gerente else config.credencial_gerente()
     usuarios = [
         # usuario, nombre, clave (solo gerente), rol, local, cargo, sueldo, meta de ventas netas
-        ("gerente", config.GERENTE_NOMBRE, config.clave_gerente_inicial(), "GERENTE", "PUN",
+        ("gerente", config.GERENTE_NOMBRE, clave_gerente or secrets.token_hex(16), "GERENTE", "PUN",
          "Gerente-administrador (calidad e inocuidad)", 2500, 0),
         ("encargado.planta", "Elena Ticona Ramos", None, "ENCARGADO", "PUN",
          "Maestra quesera (producción y maduración)", 2000, 0),
@@ -168,6 +173,9 @@ def crear_base_demo(forzar: bool = False, ruta=None, fecha_fin: date | None = No
         codigo = None if clave else sv.generar_codigo_acceso(conn, rng_cod)
         sv.crear_usuario(conn, u, nombre, clave or "", rol, tienda, dni=str(rng.randint(40000000, 79999999)),
                          cargo=cargo, sueldo=sueldo, meta=meta, codigo_acceso=codigo)
+    if credencial:
+        conn.execute("UPDATE usuario SET clave_hash = ?, sal = ? WHERE username = 'gerente' AND solo_lectura = 0",
+                     (credencial["hash"], credencial["sal"]))
     # Cuenta de PRUEBA: mismo usuario «gerente», clave de demostración, solo lectura (sin ficha de empleado)
     sv.crear_usuario(conn, "gerente", "Gerente (cuenta de prueba)", config.CLAVE_PRUEBA, "GERENTE", "PUN",
                      solo_lectura=True)

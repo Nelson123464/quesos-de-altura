@@ -281,6 +281,33 @@ CLAVE_PRUEBA = "gerente123"                 # cuenta de prueba (usuario «gerent
 # QA_CLAVE_GERENTE o del archivo privado data/clave_gerente.txt (no se reparte con el sistema).
 CLAVE_GERENTE_VARIABLE = "QA_CLAVE_GERENTE"
 CLAVE_GERENTE_ARCHIVO = DATA_DIR / "clave_gerente.txt"
+# Huella cifrada (SHA-256 + sal) de la clave original del gerente, sin la clave en texto. Viaja en el ZIP para que
+# una copia nueva, al crear su base, conserve la misma clave del gerente. No se sube a GitHub.
+CREDENCIAL_GERENTE_ARCHIVO = BASE_DIR / "credencial_gerente.json"
+
+
+def credencial_gerente() -> dict | None:
+    """{"sal": …, "hash": …} de la clave original del gerente, o None si la copia no trae credencial_gerente.json."""
+    import json
+    try:
+        d = json.loads(CREDENCIAL_GERENTE_ARCHIVO.read_text(encoding="utf-8"))
+        return d if d.get("sal") and d.get("hash") else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def verificar_clave_gerente(clave: str) -> bool:
+    """True si la clave es la del gerente real (archivo privado, variable de entorno o huella de credencial_gerente.json)."""
+    import hashlib
+    import hmac
+    clave = (clave or "").strip()
+    if not clave:
+        return False
+    guardada = clave_gerente_inicial(crear=False)
+    if guardada:
+        return hmac.compare_digest(clave, guardada)
+    c = credencial_gerente()
+    return bool(c) and hmac.compare_digest(hashlib.sha256((c["sal"] + clave).encode("utf-8")).hexdigest(), c["hash"])
 SEMILLA_CODIGOS = 20601847352                # semilla de los códigos de acceso de la demostración (RUC)
 PERMISOS_PRUEBA =["Dashboard", "POS", "Inventario", "Compras", "Clientes", "Caja", "Comprobantes", "Comisiones",
                   "Analítica"]
@@ -313,8 +340,8 @@ def clave_gerente_inicial(crear: bool = True) -> str | None:
         clave = CLAVE_GERENTE_ARCHIVO.read_text(encoding="utf-8").strip()
         if clave:
             return clave
-    if not crear:
-        return None
+    if not crear or credencial_gerente():
+        return None          # con credencial_gerente.json la copia conserva la clave original (ver semilla.py)
     clave = f"{secrets.randbelow(90_000_000) + 10_000_000}"
     CLAVE_GERENTE_ARCHIVO.parent.mkdir(parents=True, exist_ok=True)
     CLAVE_GERENTE_ARCHIVO.write_text(clave + "\n", encoding="utf-8")
